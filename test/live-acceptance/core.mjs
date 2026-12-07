@@ -54,6 +54,17 @@ export function classifyPairedObservation(gateway, direct) {
   const gatewayClass = classifyObservation(gateway);
   if (gatewayClass === classifications.pass) return gatewayClass;
   const directClass = classifyObservation(direct);
+  // A router/alias model answers under the name of the model it chose (or
+  // with no model name at all), so a 200 answer with text from the gateway
+  // for such a model is a served answer, not a product regression — even
+  // though the served name differs from the requested id. The provider's
+  // own direct answer proves the requested id is a router: it serves a
+  // different model name (or none) for the same request, and the router may
+  // pick a different model on each call, so the gateway's served name is
+  // not compared against the direct probe's served name, only against the
+  // requested id. A concrete model the provider echoes exactly stays a
+  // product regression when the gateway's served name differs.
+  if (isRouterRelay(gateway, direct)) return classifications.pass;
   if (directClass === classifications.pass) {
 	if (gatewayClass === classifications.dependencyOutage || gatewayClass === classifications.rateLimited) {
 	  return gatewayClass;
@@ -76,6 +87,32 @@ export function classifyPairedObservation(gateway, direct) {
   return classifications.attributionInconclusive;
 }
 
+// isRouterRelay reports whether a gateway answer that failed the exact
+// model-name check is nevertheless a faithful relay of a router/alias
+// model. Both sides must have answered 200 with usable text. The requested
+// id is a router when the provider's own direct answer does not echo it
+// back — it serves another model name, or no model name at all (some
+// providers omit `model` from the response). The gateway's served name is
+// deliberately not compared with the direct probe's served name: a router
+// may choose a different model on each call (live runs served, for example,
+// reflection/beam-contributor one day and
+// nvidia/nemotron-3-ultra-550b-a55b:free the next for kilo-auto/free).
+// `upstreamModel` is the raw `model` from the response JSON, or null when
+// the response carries none; `hasText` is whether the answer carried
+// usable content. A concrete model the provider echoes exactly is never a
+// relay: a differing gateway name for it is a real regression.
+export function isRouterRelay(gateway, direct) {
+  if (!gateway || !direct) return false;
+  if (!(gateway.status >= 200 && gateway.status < 300)) return false;
+  if (!gateway.hasText) return false;
+  if (!(direct.status >= 200 && direct.status < 300)) return false;
+  if (!direct.validEnvelope) return false;
+  const requested = gateway.requestedModel ?? direct.requestedModel;
+  if (!requested) return false;
+  if (gateway.upstreamModel === requested) return false;
+  return direct.upstreamModel !== requested;
+}
+
 // directProviderObservation reads a provider's direct answer for attribution:
 // whether the provider served the model at all. A router model, such as an
 // "auto" or free-tier router, answers under the name of the model it chose, so
@@ -87,7 +124,7 @@ export function directProviderObservation(result, text, model) {
 	  Number.isInteger(embeddedStatus) && embeddedStatus >= 400 && embeddedStatus <= 599
 	  ? embeddedStatus : transportStatus;
   const error = result?.error || result?.json?.error?.message || result?.json?.error || result?.text || "";
-  return { ...result, status, error, servedModel: result?.json?.model || model, validEnvelope: status >= 200 && status < 300 && Boolean(text) };
+  return { ...result, status, error, servedModel: result?.json?.model || model, upstreamModel: result?.json?.model ?? null, validEnvelope: status >= 200 && status < 300 && Boolean(text) };
 }
 
 export function chatCompletionPassed(result, model) {

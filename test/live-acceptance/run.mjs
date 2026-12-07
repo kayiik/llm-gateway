@@ -297,7 +297,15 @@ async function sweepProvider(provider, models) {
       timeout: modelTimeout,
     });
     const text = chatText(result.json);
-    const gatewayObservation = { ...result, error: errorText(result), validEnvelope: Boolean(text) && result.json?.model === model };
+    // The gateway passes the upstream answer through, so a router/alias
+    // model answers under the name of the model it chose (or with no model
+    // name at all) instead of the requested id. The exact-name check alone
+    // would misclassify that served answer as a product regression; the
+    // paired classification below also sees the raw served name, whether
+    // the answer carried text, and the requested id, so it can tell a
+    // faithful router relay from a gateway that mismatched a concrete
+    // model the provider echoes exactly.
+    const gatewayObservation = { ...result, error: errorText(result), validEnvelope: Boolean(text) && result.json?.model === model, hasText: Boolean(text), upstreamModel: result.json?.model ?? null, requestedModel: model };
     let direct = null;
     if (mode === "live" && classifyObservation(gatewayObservation) !== classifications.pass) {
       direct = await directProviderProbe(provider, model);
@@ -306,7 +314,8 @@ async function sweepProvider(provider, models) {
     report.model_sweep.push({
       provider, model, status: result.status, duration_ms: result.duration_ms, classification,
       text: safeExcerpt(text), error: safeExcerpt(errorText(result)),
-      direct: direct ? { status: direct.status, classification: classifyObservation(direct), error: safeExcerpt(direct.error), duration_ms: direct.duration_ms } : undefined,
+      served_model: result.json?.model ?? null,
+      direct: direct ? { status: direct.status, classification: classifyObservation(direct), error: safeExcerpt(direct.error), duration_ms: direct.duration_ms, served_model: direct.upstreamModel ?? null } : undefined,
     });
     }
   }
