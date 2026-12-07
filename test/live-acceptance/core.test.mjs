@@ -11,6 +11,7 @@ import {
   directProviderObservation,
   gatewayProviderTimeoutSeconds,
   isFreeModel,
+  isRouterRelay,
   playgroundPayload,
   requiredChecks,
   routeResultPassed,
@@ -112,6 +113,45 @@ test("a router model's direct answer under another model name is a served answer
   );
   const empty = directProviderObservation({ status: 200, json: { model: "vendor/chosen-model" } }, "", "router/auto");
   assert.equal(empty.validEnvelope, false);
+});
+
+test("a gateway answer for a router model is a faithful relay, not a regression", () => {
+  // Live runs: kilo-auto/free served reflection/beam-contributor on Dec 5
+  // and nvidia/nemotron-3-ultra-550b-a55b:free on Dec 6, and
+  // openrouter/free served liquid/lfm-3-1.7b:free then
+  // particle-ai/particle-1:free. The router picks a different model per
+  // call, so the gateway's served name is not compared with the direct
+  // probe's served name — only the provider's own failure to echo the
+  // requested id proves the id is a router.
+  const kiloGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", requestedModel: "kilo-auto/free" };
+  const kiloDirect = { status: 200, validEnvelope: true, upstreamModel: "reflection/beam-contributor", requestedModel: "kilo-auto/free" };
+  assert.equal(isRouterRelay(kiloGateway, kiloDirect), true);
+  assert.equal(classifyPairedObservation(kiloGateway, kiloDirect), classifications.pass);
+  // Pollinations openai-fast: neither side carries a model name at all.
+  const pollinationsGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: null, requestedModel: "openai-fast" };
+  const pollinationsDirect = { status: 200, validEnvelope: true, upstreamModel: null, requestedModel: "openai-fast" };
+  assert.equal(isRouterRelay(pollinationsGateway, pollinationsDirect), true);
+  assert.equal(classifyPairedObservation(pollinationsGateway, pollinationsDirect), classifications.pass);
+  // A concrete model the provider echoes exactly: a differing gateway
+  // name stays a product regression.
+  const concreteGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "other-model", requestedModel: "real-model" };
+  const concreteDirect = { status: 200, validEnvelope: true, upstreamModel: "real-model", requestedModel: "real-model" };
+  assert.equal(isRouterRelay(concreteGateway, concreteDirect), false);
+  assert.equal(classifyPairedObservation(concreteGateway, concreteDirect), classifications.productRegression);
+  // No usable text from the gateway: not a relay even for a router.
+  const emptyGateway = { status: 200, validEnvelope: false, hasText: false, upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", requestedModel: "kilo-auto/free" };
+  assert.equal(isRouterRelay(emptyGateway, kiloDirect), false);
+  assert.equal(classifyPairedObservation(emptyGateway, kiloDirect), classifications.productRegression);
+  // Direct probe rate-limited: attribution stays unknown, never a pass.
+  const limitedDirect = { status: 429, validEnvelope: false, upstreamModel: null, requestedModel: "kilo-auto/free" };
+  assert.equal(isRouterRelay(kiloGateway, limitedDirect), false);
+  assert.equal(classifyPairedObservation(kiloGateway, limitedDirect), classifications.attributionInconclusive);
+});
+
+test("live sweep records the served model name beside the requested id", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  assert.match(source, /hasText: Boolean\(text\), upstreamModel: result\.json\?\.model \?\? null, requestedModel: model/);
+  assert.match(source, /served_model: result\.json\?\.model \?\? null/);
 });
 
 test("live results distinguish external availability from product regressions", () => {
