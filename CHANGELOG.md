@@ -12,6 +12,14 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+### Fixed
+
+- The scheduled `live acceptance` workflow no longer fails on router/alias
+  models (`kilo-auto/free`, `openrouter/free`, `openai-fast`): a served
+  answer under the name of the model the router chose is now treated as a
+  served answer instead of a product regression. No operator action; the
+  gateway itself is unchanged.
+
 ### Added
 
 - Nothing yet.
