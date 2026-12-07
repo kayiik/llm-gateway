@@ -1,0 +1,35 @@
+name: Feature request
+description: The owner triages within one working day. Acceptance needs a feature brief with journeys.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem and who has it
+      description: What you are trying to do, and who runs into this.
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today
+      description: Current workaround or status quo.
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: The outcome you want
+      description: What "done" looks like for you.
+    validations:
+      required: true
+
+  - type: textarea
+    id: verify
+    attributes:
+      label: How you would know it works
+      description: Acceptance signal — what you would check.
+    validations:
+      required: true
