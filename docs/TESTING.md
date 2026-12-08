@@ -69,11 +69,14 @@ checks and [client UAT](../test/uat/README.md) for installed-client/provider che
 Fixtures establish only the behavior they assert; they do not certify an
 installed CLI, account entitlement or a published artifact.
 
-Tag publication requires deterministic CI, lifecycle, binary and image checks;
-it does not call live providers. The separate [live-acceptance harness](../test/live-acceptance/README.md)
-can qualify an exact published image through its own workflow and report. A
-published artifact is not evidence that live qualification passed. An
-inconclusive-provider override applies only to that qualification, not to the
-deterministic release gates. Provider login, credentials, spend and infrastructure
-changes require operator participation. Use disposable state and ephemeral client
-configuration; never put real values in examples, reports or chat.
+Tag publication requires deterministic CI, lifecycle, binary and image checks,
+and a live-acceptance run against the candidate image at the tag commit with
+enforcement on; the live verdict and the commit it ran on are recorded in the
+release notes, and a pass needs at least two healthy providers. An
+inconclusive result cannot be overridden in the release path. The
+live-acceptance workflow can also qualify an exact image on its own; an
+inconclusive-provider override there needs an open override issue as well as
+a reason, and applies only to that qualification, not to the release gate.
+Provider login, credentials, spend and infrastructure changes require operator
+participation. Use disposable state and ephemeral client configuration; never
+put real values in examples, reports or chat.

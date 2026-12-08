@@ -500,12 +500,31 @@ jobs:
           # what verification reads.
           create-storage-record: false
 
+  # Live provider qualification gates tag publication: the candidate image
+  # is proven against live providers at the tag commit before the version
+  # tag or the release can move. The call enforces the policy and never
+  # allows an inconclusive override in the release path — an override
+  # needs a reviewed change to this workflow, not a free-text reason.
+  # The live verdict and the commit it ran on are recorded in the release
+  # notes by release-publish.
+  live-acceptance:
+    name: live acceptance release gate
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [validate, image-publish]
+    uses: ./.github/workflows/live-acceptance.yml
+    with:
+      enforce: true
+      allow_inconclusive: false
+      candidate_image: ghcr.io/${{ github.repository }}@${{ needs.image-publish.outputs.digest }}
+      override_reason: ""
+      override_issue: ""
+
   # Live provider qualification is a separate workflow, not a tag-publication
   # side effect. CI's deterministic acceptance and image validation remain gates.
   image-promote:
     name: promote validated image
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [validate, image-publish]
+    needs: [validate, image-publish, live-acceptance]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -570,6 +589,40 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: live-acceptance-${{ needs.validate.outputs.commit }}
+          path: live-acceptance
+          if-no-files-found: error
+
+      - name: Record live acceptance in release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+          RELEASE_ID: ${{ needs.release-stage.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          report=live-acceptance/report.json
+          test -f "$report"
+          verdict=$(jq -r '.policy.verdict' "$report")
+          commit=$(jq -r '.execution.commit' "$report")
+          test "$commit" = "$COMMIT" || {
+            echo "live report commit $commit does not match tag commit $COMMIT" >&2
+            exit 1
+          }
+          if [ "$verdict" != "pass" ] && [ "$verdict" != "pass_with_warnings" ]; then
+            echo "live verdict $verdict does not qualify the release" >&2
+            exit 1
+          fi
+          healthy=$(jq '[.model_sweep[] | select(.classification == "PASS")] | length' "$report")
+          providers=$(jq -r '[.model_sweep[] | select(.classification == "PASS") | .provider] | unique | length' "$report")
+          observed=$(jq '.model_sweep | length' "$report")
+          section=$(printf '## Live acceptance\n\n- Verdict: `%s`\n- Commit: `%s`\n- Healthy models: `%s` across `%s` provider(s) (`%s` observed)\n- Workflow run: https://github.com/%s/actions/runs/%s' "$verdict" "$commit" "$healthy" "$providers" "$observed" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          body=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq .body)
+          if [ -n "$body" ]; then new_body=$(printf '%s\n\n%s' "$body" "$section"); else new_body="$section"; fi
+          gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f body="$new_body" --jq .id >/dev/null
 
       - name: Publish staged release
         env:

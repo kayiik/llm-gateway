@@ -49,18 +49,22 @@ unknown image revision remains unknown.
 
 ## Separate live qualification
 
-Tag publication runs deterministic acceptance and does not invoke live mode.
-The independent live-acceptance workflow retains its scheduled, manual and
-reusable entrypoints. For explicit qualification of an immutable image, supply
+Tag publication gates on live mode: the release workflow calls this workflow
+against the candidate image at the tag commit with `enforce`, and an
+inconclusive result cannot be overridden in the release path. The workflow
+retains its scheduled, manual and reusable entrypoints. For explicit
+qualification of an immutable image outside a release, supply
 `candidate_image` and enable `enforce`; the report is separate from publication.
 
 The qualification job must execute and produce a report. Candidate-only
-regressions and required deterministic failures block qualification. Provider
-outages, rate limits, catalog drift, and provider-side invalid envelopes remain
-visible but do not become product passes. If every live provider is unavailable,
-the result is `inconclusive`; accepting that result requires an explicit
-`allow_inconclusive` choice and reason. No live result is inferred from a
-successful release or a deterministic fixture run.
+regressions and required deterministic failures block qualification. A pass
+also needs at least two healthy providers; a single healthy provider fails
+the policy. Provider outages, rate limits, catalog drift, and provider-side
+invalid envelopes remain visible but do not become product passes. If every
+live provider is unavailable, the result is `inconclusive`; accepting that
+result requires an explicit `allow_inconclusive` choice, a reason, and an
+open override issue, whose number is recorded on the report. No live result
+is inferred from a successful release or a deterministic fixture run.
 
 Reports and local Claude state are ignored. The workflows upload reports as
 artifacts. No provider credential is required for the anonymous matrix.

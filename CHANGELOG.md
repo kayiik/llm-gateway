@@ -37,6 +37,18 @@ Release artifacts, image digests and published notes remain on the
   still counts as an echo. No operator action; the gateway itself is
   unchanged.
 
+### Changed
+
+- Tag publication is now gated on live acceptance: the release workflow
+  runs the live-acceptance workflow against the candidate image at the tag
+  commit with enforcement on, and an inconclusive result cannot be
+  overridden in the release path. The live verdict and the commit it ran
+  on are recorded in the release notes before publication, and a pass
+  needs at least two healthy providers. Outside a release, accepting an
+  inconclusive live result now needs an open override issue as well as a
+  reason, and the issue number is recorded on the report. No operator
+  action; the gateway itself is unchanged.
+
 ### Added
 
 - Nothing yet.

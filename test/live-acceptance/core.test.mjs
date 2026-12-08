@@ -343,6 +343,49 @@ test("live sweep excludes unpublished diagnostic catalog rows", async () => {
   assert.match(source, /await option\.waitFor\(\{ state: "visible"/);
 });
 
+test("a live pass needs at least two healthy providers", () => {
+  const checks = requiredChecks.live.map((name) => ({ name, required: true, status: "passed" }));
+  const single = {
+    schema, mode: "live",
+    execution: { started: true, completed: true, commit: "abc" },
+    model_sweep: [{ provider: "kilo-code", model: "a", classification: classifications.pass }],
+    checks,
+  };
+  const oneProvider = evaluatePolicy(single);
+  assert.equal(oneProvider.verdict, "fail");
+  assert.equal(oneProvider.release_blocking, true);
+  assert.equal(oneProvider.override_eligible, false);
+  assert.match(oneProvider.reasons.join(" "), /only 1 healthy provider/);
+  // Two providers pass, even with just one model each.
+  const twoProviders = evaluatePolicy({
+    ...single,
+    model_sweep: [
+      { provider: "kilo-code", model: "a", classification: classifications.pass },
+      { provider: "pollinations", model: "b", classification: classifications.pass },
+    ],
+  });
+  assert.equal(twoProviders.verdict, "pass");
+  assert.equal(twoProviders.release_blocking, false);
+  // Three models across two providers pass too.
+  const deep = evaluatePolicy({
+    ...single,
+    model_sweep: [
+      { provider: "kilo-code", model: "a", classification: classifications.pass },
+      { provider: "kilo-code", model: "b", classification: classifications.pass },
+      { provider: "pollinations", model: "c", classification: classifications.pass },
+    ],
+  });
+  assert.equal(deep.verdict, "pass");
+  // Deterministic runs are exempt: their fixture fleet is one provider.
+  const deterministic = {
+    schema, mode: "deterministic",
+    execution: { started: true, completed: true, commit: "abc" },
+    model_sweep: [{ provider: "kilo-code", model: "a", classification: classifications.pass }],
+    checks: requiredChecks.deterministic.map((name) => ({ name, required: true, status: "passed" })),
+  };
+  assert.equal(evaluatePolicy(deterministic).verdict, "pass");
+});
+
 test("release policy requires execution but tolerates external outages", () => {
   const required = ["docker-health", "model-sweep-completeness", "model-sweep-evidence", "api-evidence", "route-evidence", "playground-evidence", "restart-persistence", "restart-api-evidence", "cleanup"];
   const base = { schema, mode: "deterministic", execution: { started: true, completed: true, commit: "abc" }, checks: required.map((name) => ({ name, required: true, status: "passed" })), model_sweep: [] };
