@@ -71,6 +71,7 @@ func TestRequireAPIKeyRecordsTheProducerCaller(t *testing.T) {
 		iam.ResetForTests()
 	})
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey, s.APIKeys, s.AllowUnauthenticatedAPI = "fixture-admin", nil, false
 	})
 	project, err := iam.CreateProject("tools", "Tools")
@@ -134,7 +135,10 @@ func TestRequireAPIKeyRecordsTheProducerCaller(t *testing.T) {
 			t.Errorf("%s: status=%d %s caller=%+v, want %+v", c.name, status, message, principal, c.want)
 		}
 	}
-	config.Update(func(s *config.Settings) { s.AllowUnauthenticatedAPI = true })
+	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
+		s.AllowUnauthenticatedAPI = true
+	})
 	principal, status, _ := requireAPIKey(httptest.NewRequest("GET", "/v1/models", nil))
 	if status != 0 || callerOf(principal) != core.LocalCaller() {
 		t.Fatalf("local mode: status=%d principal=%+v", status, principal)

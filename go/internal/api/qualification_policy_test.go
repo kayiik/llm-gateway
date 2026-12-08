@@ -19,6 +19,7 @@ func TestResponsesFinalPhaseThroughPublicHTTP(t *testing.T) {
 			t.Run("phase="+phase+"/"+surface, func(t *testing.T) {
 				f := newNativePolicyFixture(t)
 				config.Update(func(s *config.Settings) {
+					permitLegacyDataPlane(s)
 					s.APIKey = "gateway-token"
 					s.Providers["responses"].ForceApiSupport = true
 				})

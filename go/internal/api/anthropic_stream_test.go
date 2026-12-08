@@ -139,6 +139,11 @@ func setupNativeStreamTest(t *testing.T, upstreamURL string) *httptest.Server {
 	config.Update(func(s *config.Settings) {
 		*s = *config.Defaults()
 		s.AllowUnauthenticatedAPI = true
+		// Unauthenticated stream tests share one rate-limit caller and
+		// issue far more than the default limit in one minute, so this
+		// fixture turns the process-wide limiter off explicitly. See
+		// permitLegacyDataPlane.
+		permitLegacyDataPlane(s)
 		s.Providers = map[string]*config.ProviderConfig{
 			"first":   {Type: "anthropic", BaseURL: upstreamURL + "/first", APIKey: "fixture"},
 			"second":  {Type: "anthropic", BaseURL: upstreamURL + "/second", APIKey: "fixture"},

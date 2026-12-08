@@ -19,6 +19,7 @@ func TestPublicHTTPStrictToolsCompatibility(t *testing.T) {
 					f := newNativePolicyFixture(t)
 					f.catalogSurfaces = []string{map[string]string{"chat": "/chat/completions", "responses": "/responses", "messages": "/v1/messages"}[wire]}
 					config.Update(func(s *config.Settings) {
+						permitLegacyDataPlane(s)
 						s.APIKey = "gateway-token"
 						s.Providers["chat"].RegistryID = "openrouter"
 						s.Providers["responses"].ForceApiSupport = true
@@ -75,6 +76,7 @@ func TestPublicHTTPAdaptationRejectsUnassessedReply(t *testing.T) {
 				f := newNativePolicyFixture(t)
 				f.catalogSurfaces = []string{map[string]string{"chat": "/chat/completions", "responses": "/responses", "messages": "/v1/messages"}[wire]}
 				config.Update(func(s *config.Settings) {
+					permitLegacyDataPlane(s)
 					s.APIKey = "gateway-token"
 					s.Providers["chat"].RegistryID = "openrouter"
 					s.Providers["responses"].ForceApiSupport = true

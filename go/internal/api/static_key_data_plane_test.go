@@ -11,36 +11,24 @@ import (
 	"llmgw/internal/config"
 )
 
-// A static administrator key on /v1 still works by default, and the first
-// use of each key is logged under its fingerprint so an operator can find
-// the client; LLMGW_ADMIN_KEYS_ON_DATA_PLANE=false refuses it there and
-// leaves the administrator API open to it.
+// Static administrator keys are refused on /v1 by default. Opting back in
+// with LLMGW_ADMIN_KEYS_ON_DATA_PLANE=true still works, and the first use
+// of each key is logged under its fingerprint so an operator can find the
+// client; the administrator API stays open to the key either way.
 func TestStaticAdministratorKeysOnTheDataPlane(t *testing.T) {
 	handler := setupAPISmokeFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"choices": []any{map[string]any{
 			"message": map[string]any{"role": "assistant", "content": "ok"}, "finish_reason": "stop",
 		}}})
 	}))
-	if !config.Defaults().AdminKeysOnDataPlane {
-		t.Fatal("static keys are refused on the data plane by default")
+	if config.Defaults().AdminKeysOnDataPlane {
+		t.Fatal("static keys are accepted on the data plane by default")
 	}
-	var logged bytes.Buffer
-	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	staticKeysWarned.Clear()
-
 	chat := map[string]any{"model": "fixture/model", "messages": []any{map[string]any{"role": "user", "content": "hi"}}}
-	for range 2 {
-		if w := apiSmokeRequest(handler, "/v1/chat/completions", chat); w.Code != http.StatusOK {
-			t.Fatalf("allowed: status=%d body=%s", w.Code, w.Body.String())
-		}
-	}
-	fingerprint := staticKeyFingerprint("fixture-gateway-token")
-	if strings.Count(logged.String(), fingerprint) != 1 || strings.Contains(logged.String(), "fixture-gateway-token") ||
-		!strings.Contains(logged.String(), "LLMGW_ADMIN_KEYS_ON_DATA_PLANE=false") {
-		t.Fatalf("log = %q, want one warning naming the key's fingerprint and never the key", logged.String())
-	}
 
+	// The default posture refuses the static key on /v1, on both the
+	// Chat and Messages surfaces, while the administrator API still
+	// accepts it.
 	config.Update(func(s *config.Settings) { s.AdminKeysOnDataPlane = false })
 	w := apiSmokeRequest(handler, "/v1/chat/completions", chat)
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "gateway-issued project key") {
@@ -52,5 +40,23 @@ func TestStaticAdministratorKeysOnTheDataPlane(t *testing.T) {
 	}
 	if w := adminGet(handler, "/admin/api/state"); w.Code != http.StatusOK {
 		t.Fatalf("the administrator API refused its key: status=%d", w.Code)
+	}
+
+	// Opting back in still works, and the first use of each key is logged
+	// once under its fingerprint, never the key itself.
+	config.Update(func(s *config.Settings) { s.AdminKeysOnDataPlane = true })
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	staticKeysWarned.Clear()
+	for range 2 {
+		if w := apiSmokeRequest(handler, "/v1/chat/completions", chat); w.Code != http.StatusOK {
+			t.Fatalf("allowed: status=%d body=%s", w.Code, w.Body.String())
+		}
+	}
+	fingerprint := staticKeyFingerprint("fixture-gateway-token")
+	if strings.Count(logged.String(), fingerprint) != 1 || strings.Contains(logged.String(), "fixture-gateway-token") ||
+		!strings.Contains(logged.String(), "LLMGW_ADMIN_KEYS_ON_DATA_PLANE=false") {
+		t.Fatalf("log = %q, want one warning naming the key's fingerprint and never the key", logged.String())
 	}
 }

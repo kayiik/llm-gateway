@@ -112,9 +112,10 @@ known limits are in [`docs/CLIENTS.md`](docs/CLIENTS.md).
 
 Except for `/health`, data-plane requests require a gateway-issued project key
 unless unauthenticated local mode was explicitly enabled. The static
-administrator keys are accepted too, but skip key and project policy and quotas;
-that is deprecated and will be refused by default in the next major release.
-See [`docs/API.md`](docs/API.md) for aliases, request limits, streaming,
+administrator keys are refused by default; set
+`LLMGW_ADMIN_KEYS_ON_DATA_PLANE=true` to keep accepting them while clients
+move to project keys. When accepted they skip key and project policy and
+quotas, so never hand them to clients. See [`docs/API.md`](docs/API.md) for aliases, request limits, streaming,
 adaptation, cancellation, and per-surface failover semantics.
 
 ## Model addressing

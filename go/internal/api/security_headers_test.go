@@ -117,6 +117,7 @@ func useHeaderProbe(t *testing.T) http.Handler {
 	old := *config.Get()
 	t.Cleanup(func() { config.Update(func(s *config.Settings) { *s = old }) })
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey, s.APIKeys, s.AllowUnauthenticatedAPI, s.SSOEnabled = "fixture-admin", nil, false, false
 		s.Providers = map[string]*config.ProviderConfig{"echo": {Type: "echo"}}
 		s.Endpoints = map[string]*config.EndpointConfig{}

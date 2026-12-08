@@ -792,6 +792,21 @@ savings:
 	}
 }
 
+func TestSecureDefaults(t *testing.T) {
+	if Defaults().AdminKeysOnDataPlane {
+		t.Fatal("static administrator keys should be refused on the data plane by default")
+	}
+	if Defaults().RateLimitPerMinute != 120 {
+		t.Fatalf("default rate limit = %d, want 120 per minute per caller", Defaults().RateLimitPerMinute)
+	}
+	// Both stay explicitly configurable: an operator who still needs the
+	// old posture can opt back into it.
+	s := parseSettingsForTest(t, "admin_keys_on_data_plane: true\nrate_limit_per_minute: 0\n")
+	if !s.AdminKeysOnDataPlane || s.RateLimitPerMinute != 0 {
+		t.Fatalf("explicit insecure posture not preserved: %+v", s)
+	}
+}
+
 func TestPriceCatalogLoadsAndSurvivesASave(t *testing.T) {
 	keepSettings(t)
 	useTempConfig(t)

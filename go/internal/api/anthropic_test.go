@@ -90,6 +90,7 @@ func TestAnthropicStreamingTargetIncompatibilityReturnsHTTPError(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.Update(func(settings *config.Settings) {
+		permitLegacyDataPlane(settings)
 		settings.APIKey = "gateway-token"
 		settings.AllowUnauthenticatedAPI = false
 		settings.Providers = map[string]*config.ProviderConfig{
@@ -187,6 +188,7 @@ func TestAnthropicTokenCountNativeEndpointAliasAndProxyBoundary(t *testing.T) {
 	later := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { laterCalls.Add(1) }))
 	defer later.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.APIKeys = nil
 		s.AllowUnauthenticatedAPI = false
@@ -223,6 +225,7 @@ func TestAnthropicTokenCountAdaptedEstimateDoesNotDispatch(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer upstream.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers = map[string]*config.ProviderConfig{
 			"adapted": {Type: "openai_compatible", BaseURL: upstream.URL},
@@ -251,6 +254,7 @@ func TestAnthropicTokenCountAdaptedEstimateDoesNotDispatch(t *testing.T) {
 func TestAnthropicTokenCountPolicyWithoutInferenceConsumption(t *testing.T) {
 	t.Setenv("LLMGW_STATE_DIR", t.TempDir())
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "admin-secret"
 		s.APIKeys = nil
 		s.AllowUnauthenticatedAPI = false
@@ -310,6 +314,7 @@ func TestAnthropicTokenCountAuthPrecedenceAndNativeFailures(t *testing.T) {
 			}))
 			defer upstream.Close()
 			config.Update(func(s *config.Settings) {
+				permitLegacyDataPlane(s)
 				s.APIKey = "gateway-token"
 				s.APIKeys = nil
 				s.AllowUnauthenticatedAPI = false
@@ -342,6 +347,7 @@ func TestAnthropicTokenCountAuthPrecedenceAndNativeFailures(t *testing.T) {
 func TestAnthropicTokenCountRequestBodyLimit(t *testing.T) {
 	t.Setenv("LLMGW_STATE_DIR", t.TempDir())
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.APIKeys = nil
 		s.AllowUnauthenticatedAPI = false
@@ -375,6 +381,7 @@ func TestAnthropicMessagesRejectsLossBeforeDispatch(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer upstream.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers = map[string]*config.ProviderConfig{"adapted": {Type: "openai_compatible", BaseURL: upstream.URL}}
 	})
@@ -419,6 +426,7 @@ func TestAnthropicMessagesRejectsMalformedNestedFields(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer upstream.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers = map[string]*config.ProviderConfig{"adapted": {Type: "openai_compatible", BaseURL: upstream.URL}}
 	})
@@ -516,6 +524,7 @@ func TestAnthropicMessagesNativeFailureFallsBackToCoreAdapter(t *testing.T) {
 	}))
 	defer chat.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers = map[string]*config.ProviderConfig{"native": {Type: "anthropic", BaseURL: native.URL}, "adapted": {Type: "openai_compatible", BaseURL: chat.URL}}
 		s.Endpoints = map[string]*config.EndpointConfig{"claude": {Failover: []config.EndpointMember{{Provider: "native", Model: "native"}, {Provider: "adapted", Model: "vision"}}, Ingress: []string{"/v1/messages"}, AllowAdaptation: true}}
@@ -562,6 +571,7 @@ func TestAnthropicNativeUsageNumbersPersistExactly(t *testing.T) {
 	}))
 	defer upstream.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers = map[string]*config.ProviderConfig{"native": {Type: "anthropic", BaseURL: upstream.URL}}
 		s.Policies.Defaults.RetryMaxAttempts = 1
@@ -625,6 +635,7 @@ func TestAnthropicMessagesFailoverEligibility(t *testing.T) {
 			}))
 			defer good.Close()
 			config.Update(func(s *config.Settings) {
+				permitLegacyDataPlane(s)
 				s.APIKey = "gateway-token"
 				s.Providers = map[string]*config.ProviderConfig{"bad": {Type: "anthropic", BaseURL: bad.URL}, "good": {Type: "anthropic", BaseURL: good.URL}}
 				s.Endpoints = map[string]*config.EndpointConfig{"route": {Failover: []config.EndpointMember{{Provider: "bad", Model: "a"}, {Provider: "good", Model: "b"}}}}
@@ -673,6 +684,7 @@ func TestAnthropicMessagesAdvancesPastOpenCircuit(t *testing.T) {
 	}))
 	defer good.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers = map[string]*config.ProviderConfig{"bad": {Type: "anthropic", BaseURL: bad.URL}, "good": {Type: "anthropic", BaseURL: good.URL}}
 		s.Endpoints = map[string]*config.EndpointConfig{"route": {Failover: []config.EndpointMember{{Provider: "bad", Model: "a"}, {Provider: "good", Model: "b"}}}}
@@ -727,6 +739,7 @@ func TestAnthropicMessagesAdvancesPastMalformedResponseWithoutRetry(t *testing.T
 	}))
 	defer good.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers = map[string]*config.ProviderConfig{"bad": {Type: "anthropic", BaseURL: bad.URL}, "good": {Type: "anthropic", BaseURL: good.URL}}
 		s.Endpoints = map[string]*config.EndpointConfig{"route": {Failover: []config.EndpointMember{{Provider: "bad", Model: "a"}, {Provider: "good", Model: "b"}}}}
@@ -767,6 +780,7 @@ func TestAnthropicMessagesImageRequiresVerifiedVision(t *testing.T) {
 			}))
 			defer upstream.Close()
 			config.Update(func(s *config.Settings) {
+				permitLegacyDataPlane(s)
 				s.APIKey = "gateway-token"
 				s.Providers = map[string]*config.ProviderConfig{"adapted": {Type: "openai_compatible", BaseURL: upstream.URL}}
 			})

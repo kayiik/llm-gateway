@@ -60,6 +60,7 @@ func TestSharedUpstreamPublicToolConversations(t *testing.T) {
 				f := newNativePolicyFixture(t)
 				f.catalogSurfaces = []string{map[string]string{"chat": "/chat/completions", "responses": "/responses", "messages": "/v1/messages"}[wire]}
 				config.Update(func(s *config.Settings) {
+					permitLegacyDataPlane(s)
 					s.APIKey = "gateway-token"
 					s.Providers["chat"].RegistryID = "openrouter"
 					s.Providers["responses"].ForceApiSupport = true
@@ -135,6 +136,7 @@ func TestSharedUpstreamReasoningPreservedOrRefused(t *testing.T) {
 			f := newNativePolicyFixture(t)
 			f.catalogSurfaces = []string{"/chat/completions"}
 			config.Update(func(s *config.Settings) {
+				permitLegacyDataPlane(s)
 				s.APIKey = "gateway-token"
 				s.Providers["chat"].RegistryID = "openrouter"
 			})
@@ -174,6 +176,7 @@ func TestSharedUpstreamPartialStreamNeverSplicesFallback(t *testing.T) {
 	f := newNativePolicyFixture(t)
 	f.catalogSurfaces = []string{"/chat/completions", "/responses"}
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers["chat"].RegistryID = "openrouter"
 		s.Endpoints["shared-partial"] = &config.EndpointConfig{

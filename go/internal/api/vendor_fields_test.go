@@ -111,6 +111,11 @@ func setupVendorFieldFixture(t *testing.T) (http.Handler, *vendorFieldUpstream) 
 		*s = *config.Defaults()
 		s.APIKey = "fixture-gateway-token"
 		s.AllowUnauthenticatedAPI = false
+		// These tests authenticate /v1 with the static key and issue far
+		// more than the default rate limit in one minute, so this setup
+		// opts into the old permissive posture explicitly. See
+		// permitLegacyDataPlane.
+		permitLegacyDataPlane(s)
 		s.Providers = map[string]*config.ProviderConfig{
 			"native": {Type: "anthropic", BaseURL: server.URL + "/n", APIKey: "fixture-upstream-token"},
 			"adapt":  {Type: "openai_compatible", BaseURL: server.URL + "/r", APIKey: "fixture-upstream-token", ForceApiSupport: true},

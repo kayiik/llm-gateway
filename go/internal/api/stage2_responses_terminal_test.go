@@ -26,6 +26,7 @@ func TestStage2PreparedResponsesTerminalHTTP(t *testing.T) {
 			f := newNativePolicyFixture(t)
 			f.catalogSurfaces = []string{"/chat/completions"}
 			config.Update(func(s *config.Settings) {
+				permitLegacyDataPlane(s)
 				s.APIKey = "gateway-token"
 				s.Providers["chat"].RegistryID = "openrouter"
 			})
