@@ -25,6 +25,15 @@ Release artifacts, image digests and published notes remain on the
   data-plane requests per minute (`LLMGW_RATE_LIMIT_PER_MINUTE` now
   defaults to `120`, was unlimited). A caller over it is refused with
   `429` and a `Retry-After`; set `0` to turn it off.
+- Tag publication is now gated on live acceptance: the release workflow
+  runs the live-acceptance workflow against the candidate image at the tag
+  commit with enforcement on, and an inconclusive result cannot be
+  overridden in the release path. The live verdict and the commit it ran
+  on are recorded in the release notes before publication, and a pass
+  needs at least two healthy providers. Outside a release, accepting an
+  inconclusive live result now needs an open override issue as well as a
+  reason, and the issue number is recorded on the report. No operator
+  action; the gateway itself is unchanged.
 
 ### Fixed
 

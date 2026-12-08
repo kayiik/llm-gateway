@@ -1,0 +1,240 @@
+{
+ "schema_version": "1.0.0",
+ "mode": "change",
+ "contract": {
+  "digest": "da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f"
+ },
+ "authoring_provenance": {
+  "status": "not_available",
+  "reason": "No retained authoring record was selected."
+ },
+ "sources": [
+  {
+   "source_id": "primary",
+   "status": "established",
+   "repository_identity": "https://github.com/kayiik/llm-gateway.git",
+   "base_ref": "origin/main",
+   "base_commit": "87a5930cd43e7bc45a45f8e48a9e2a25ef3cd369",
+   "merge_base": "87a5930cd43e7bc45a45f8e48a9e2a25ef3cd369",
+   "head_commit": "7bf85f039e1568f1d42cfd44886833761ed614fd",
+   "head_tree": "e7bee90720fd526c18b048f28adcaf9d5e1c751a",
+   "reviewed_source_digest": "9b083396b90c7b4bba77ce31c33a5363c84e9496f85f65f9e46e9af84b5e26f1",
+   "changed_paths": [
+    {
+     "status": "modified",
+     "path": ".github/workflows/live-acceptance.yml",
+     "old_blob": "fc07251af370558aac66f0bf9083b918ae282f3b",
+     "new_blob": "0ba747527efc9bf457aa00a92ffac947cf8dfd06"
+    },
+    {
+     "status": "modified",
+     "path": ".github/workflows/release.yml",
+     "old_blob": "29a4eb8bbab7efaf0f473310cbca32f243ff43b2",
+     "new_blob": "7177529264e40949a525a7ed726a60851da65af6"
+    },
+    {
+     "status": "modified",
+     "path": "CHANGELOG.md",
+     "old_blob": "818746f1f2b5f4f860db8a575ad6c0239935076c",
+     "new_blob": "a326a563eeed12e678b85660b9430c70911e4cfd"
+    },
+    {
+     "status": "modified",
+     "path": "docs/ARCHITECTURE.md",
+     "old_blob": "e3f3032d17430dd6e66523f468e3e372bbf98be5",
+     "new_blob": "8cf201516a9040a3f7e2ac3c810ea6c2b111f807"
+    },
+    {
+     "status": "modified",
+     "path": "docs/TESTING.md",
+     "old_blob": "b4b64a517eaa06bb087655a92a65de28f7863644",
+     "new_blob": "bbca21a9e6e939b6796be5fa390a16829fbfae72"
+    },
+    {
+     "status": "modified",
+     "path": "go/internal/architecture/release_workflow_test.go",
+     "old_blob": "3617c55a7495283b86e4b925a60fea3a125af2ee",
+     "new_blob": "c4598c1840cf1d1bb19d6e7d55ba31c6cc0e7e5c"
+    },
+    {
+     "status": "modified",
+     "path": "test/live-acceptance/core.mjs",
+     "old_blob": "ff3cfc0975d29266caf3151deb7ac80e56acc8cd",
+     "new_blob": "6be4cb2448298dc939ee5be342be451008e09be2"
+    },
+    {
+     "status": "modified",
+     "path": "test/live-acceptance/core.test.mjs",
+     "old_blob": "d298517e4feae75c57c31ed5883ad8bcb2f27492",
+     "new_blob": "b8a938b730f0e8a281bdb64f4781fb6bb6df758d"
+    },
+    {
+     "status": "modified",
+     "path": "test/live-acceptance/README.md",
+     "old_blob": "3aae6eb331d5f9b6e1f4e3a698cfb35e6e75a9e6",
+     "new_blob": "fcb59754e76336fe9f3559a411bd6898190eeba6"
+    }
+   ]
+  }
+ ],
+ "facts": [
+  {
+   "id": "F1",
+   "claim": "The release workflow now gates tag publication on live acceptance: a live-acceptance job calls the live-acceptance workflow against the candidate image at the tag commit with enforce:true and allow_inconclusive:false, image-promote needs that gate job, and release-publish downloads the live-acceptance report artifact for the tag commit, verifies the report commit matches the tag commit and the verdict is pass or pass_with_warnings, and patches the draft release notes with the live verdict, commit, healthy-model and provider counts and the workflow run URL before publishing.",
+   "status": "observed",
+   "evidence": {
+    "source": ".github/workflows/release.yml",
+    "method": "Read the diff 87a5930..7bf85f0 for the gate job, the image-promote dependency and the release-notes step."
+   }
+  },
+  {
+   "id": "F2",
+   "claim": "The live-acceptance workflow gains an override_issue input (workflow_dispatch and workflow_call). When enforcement is on and the verdict is inconclusive with allow_inconclusive true, the enforce step now requires a numeric override issue, verifies it is open in this repository via gh api, and records the issue number and URL on report.override alongside the actor and reason.",
+   "status": "observed",
+   "evidence": {
+    "source": ".github/workflows/live-acceptance.yml",
+    "method": "Read the diff 87a5930..7bf85f0 for the override_issue input and the enforce step."
+   }
+  },
+  {
+   "id": "F3",
+   "claim": "The live-acceptance policy now requires at least two healthy providers for a pass verdict in live mode: a live run that passes on only one healthy provider returns verdict fail with release_blocking true and override_eligible false. Deterministic runs are exempt because their fixture fleet is one provider by design. New tests cover the one-provider failure, the two-provider pass, the three-model/two-provider pass and the deterministic exemption.",
+   "status": "observed",
+   "evidence": {
+    "source": "test/live-acceptance/core.mjs; test/live-acceptance/core.test.mjs",
+    "method": "Read the diff 87a5930..7bf85f0 for evaluatePolicy and the new test; ran node --test core.test.mjs locally (26 pass, 0 fail)."
+   }
+  },
+  {
+   "id": "F4",
+   "claim": "No gateway behaviour changes in this range: the nine changed paths are the two workflows, CHANGELOG.md, docs/ARCHITECTURE.md, docs/TESTING.md, go/internal/architecture/release_workflow_test.go, test/live-acceptance/core.mjs, test/live-acceptance/core.test.mjs and test/live-acceptance/README.md. The only Go change is a test that pins the new release invariant; no Go source under go/internal changes, so the CLI, HTTP, admin-authentication, console and metrics behaviour the contract covers is not touched.",
+   "status": "observed",
+   "evidence": {
+    "source": "git diff --stat 87a5930..7bf85f0",
+    "method": "Listed the changed paths for the range; the single Go file is a test."
+   }
+  },
+  {
+   "id": "F5",
+   "claim": "Local verification on the reviewed head: node --test core.test.mjs passes 26/26, go test ./internal/architecture/ passes, node scripts/check-docs.mjs passes (43 Markdown files, 53 registry entries, 28 website files), actionlint v1.7.7 reports no findings on the workflows, and shellcheck passes on both new workflow scripts.",
+   "status": "observed",
+   "evidence": {
+    "source": "test/live-acceptance/core.test.mjs; go/internal/architecture/release_workflow_test.go; scripts/check-docs.mjs; .github/workflows/release.yml; .github/workflows/live-acceptance.yml",
+    "method": "Ran the five checks locally on 2026-12-08 against commit 7bf85f0."
+   }
+  },
+  {
+   "id": "F6",
+   "claim": "The architecture test that previously pinned publication without live calls now pins the new invariant: the only sanctioned live invocation is the live-acceptance gate job calling the reviewed live-acceptance workflow with enforcement on, no inconclusive override and the candidate image; publication still waits for every deterministic gate plus the live gate, and the gate stays tag-only.",
+   "status": "observed",
+   "evidence": {
+    "source": "go/internal/architecture/release_workflow_test.go",
+    "method": "Read the diff 87a5930..7bf85f0 for TestReleasePublicationRetainsGatesWithEnforcedLiveGate and isEnforcedLiveGate; ran go test ./internal/architecture/ locally (pass)."
+   }
+  }
+ ],
+ "impact": {
+  "assertions": [
+   {
+    "id": "A1",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A2",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A3",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A4",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A5",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A6",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A7",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A8",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A9",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "id": "A10",
+    "impact": "unchanged",
+    "supported_by": [
+     "F4",
+     "F5"
+    ]
+   }
+  ],
+  "requires": [],
+  "possible_binding_changes": [
+   "Tag publication now requires a live-acceptance run against the candidate image at the tag commit; a release can no longer publish on deterministic checks alone, and an inconclusive live result cannot be overridden in the release path.",
+   "Accepting an inconclusive live result outside a release now needs an open override issue as well as a reason."
+  ]
+ },
+ "questions": [
+  {
+   "id": "Q1",
+   "question": "The gate job has never run on a tag push: the release workflow dispatch dry run does not exercise it, so the first tag after merge is its first live exercise (including the artifact download by name and the release-notes patch). Is a dry-run tag or a first-tag watch planned to confirm it behaves before a release depends on it?",
+   "blocking": false
+  }
+ ],
+ "conclusion": {
+  "action": "reuse_contract",
+  "summary": "The accepted proposition remains appropriate for the current source. The changes touch only release workflow wiring, the live-acceptance policy and override handling, the changelog and documentation, plus a test pinning the new release invariant; no gateway Go source changes, so the CLI and HTTP behaviours the contract covers are unchanged. The local live-acceptance policy suite passes 26/26, the architecture suite passes, documentation checks pass, and actionlint and shellcheck are clean. The new release gate has not been exercised on a real tag push; the first tag after merge is its first live exercise."
+ },
+ "proposed": {
+  "by": "unattributed",
+  "at": "2026-12-08T14:27:35.824Z"
+ }
+}

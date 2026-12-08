@@ -19,6 +19,7 @@ type releaseJob struct {
 	If    string            `yaml:"if"`
 	Uses  string            `yaml:"uses"`
 	Needs yaml.Node         `yaml:"needs"`
+	With  map[string]any    `yaml:"with"`
 	Env   map[string]string `yaml:"env"`
 	Steps []struct {
 		Run string            `yaml:"run"`
@@ -65,7 +66,23 @@ func releaseAncestors(workflow releaseWorkflow, name string, seen map[string]boo
 }
 
 // Follow reusable workflows too: renaming a live job must not turn a tag push
-// back into an implicit provider qualification run.
+// back into an implicit provider qualification run. The one sanctioned live
+// invocation is the live-acceptance gate job, which must call the reviewed
+// live-acceptance workflow with enforcement on, no inconclusive override, and
+// the candidate image; anything else that reaches live acceptance is unsafe.
+func isEnforcedLiveGate(job releaseJob) bool {
+	enforce, ok := job.With["enforce"].(bool)
+	if !ok || !enforce {
+		return false
+	}
+	allowInconclusive, ok := job.With["allow_inconclusive"].(bool)
+	if !ok || allowInconclusive {
+		return false
+	}
+	candidateImage, ok := job.With["candidate_image"].(string)
+	return ok && candidateImage != ""
+}
+
 func providerFreeRelease(workflows map[string]releaseWorkflow, name string, visited map[string]bool) error {
 	if visited[name] {
 		return nil
@@ -79,6 +96,12 @@ func providerFreeRelease(workflows map[string]releaseWorkflow, name string, visi
 		if job.Uses != "" {
 			if !strings.HasPrefix(job.Uses, "./.github/workflows/") {
 				return fmt.Errorf("unreviewed external release workflow %s", job.Uses)
+			}
+			if job.Uses == "./.github/workflows/live-acceptance.yml" {
+				if id != "live-acceptance" || !isEnforcedLiveGate(job) {
+					return fmt.Errorf("live acceptance is only sanctioned as the enforced live-acceptance gate job, got %s", id)
+				}
+				continue
 			}
 			if err := providerFreeRelease(workflows, strings.TrimPrefix(job.Uses, "./.github/workflows/"), visited); err != nil {
 				return err
@@ -100,7 +123,7 @@ func providerFreeRelease(workflows map[string]releaseWorkflow, name string, visi
 	return nil
 }
 
-func TestReleasePublicationRetainsDeterministicGatesWithoutLiveCalls(t *testing.T) {
+func TestReleasePublicationRetainsGatesWithEnforcedLiveGate(t *testing.T) {
 	release := readReleaseWorkflow(t, "release.yml")
 	ci := readReleaseWorkflow(t, "ci.yml")
 	if err := providerFreeRelease(map[string]releaseWorkflow{"release.yml": release, "ci.yml": ci}, "release.yml", map[string]bool{}); err != nil {
@@ -111,7 +134,7 @@ func TestReleasePublicationRetainsDeterministicGatesWithoutLiveCalls(t *testing.
 		if err := releaseAncestors(release, publication, ancestors); err != nil {
 			t.Fatal(err)
 		}
-		for _, gate := range []string{"validate", "ci", "binaries", "release-stage", "image-publish"} {
+		for _, gate := range []string{"validate", "ci", "binaries", "release-stage", "image-publish", "live-acceptance"} {
 			if !ancestors[gate] {
 				t.Errorf("%s no longer waits for %s", publication, gate)
 			}
@@ -120,7 +143,7 @@ func TestReleasePublicationRetainsDeterministicGatesWithoutLiveCalls(t *testing.
 			t.Error("release publication no longer waits for validated image promotion")
 		}
 	}
-	for _, name := range []string{"release-stage", "image-publish", "image-promote", "release-publish"} {
+	for _, name := range []string{"release-stage", "image-publish", "image-promote", "release-publish", "live-acceptance"} {
 		if release.Jobs[name].If != "github.event_name == 'push' && github.ref_type == 'tag'" {
 			t.Errorf("%s must remain tag-only; manual dispatch must not publish", name)
 		}

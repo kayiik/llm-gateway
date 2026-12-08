@@ -21,6 +21,10 @@ on:
         description: Required reason when allow_inconclusive is true
         type: string
         default: ""
+      override_issue:
+        description: Required open issue number when allow_inconclusive is true; the issue must stay open and is recorded on the report
+        type: string
+        default: ""
   workflow_call:
     inputs:
       enforce:
@@ -36,6 +40,10 @@ on:
         required: false
         default: ""
       override_reason:
+        type: string
+        required: false
+        default: ""
+      override_issue:
         type: string
         required: false
         default: ""
@@ -98,9 +106,11 @@ jobs:
           ENFORCE: ${{ inputs.enforce }}
           ALLOW_INCONCLUSIVE: ${{ inputs.allow_inconclusive }}
           OVERRIDE_REASON: ${{ inputs.override_reason }}
+          OVERRIDE_ISSUE: ${{ inputs.override_issue }}
           ACCEPTANCE_OUTCOME: ${{ steps.acceptance.outcome }}
           EXPECTED_COMMIT: ${{ github.sha }}
           EXPECTED_IMAGE: ${{ inputs.candidate_image }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           report=test/live-acceptance/report.json
@@ -150,7 +160,26 @@ jobs:
               echo "an explicit non-whitespace override reason is required" >&2
               exit 1
             fi
-            jq --arg actor "$GITHUB_ACTOR" --arg reason "$OVERRIDE_REASON" '.override = {applied:true, actor:$actor, reason:$reason}' "$report" > "$report.tmp"
+            # A free-text reason alone cannot authorize an override: it
+            # must name an open issue in this repository, so the override
+            # is a tracked decision that stays visible until the issue
+            # closes. A true second approver cannot be enforced in YAML
+            # alone; the release pipeline never passes allow_inconclusive,
+            # so a release override needs a reviewed change to it instead.
+            if [ -z "${OVERRIDE_ISSUE//[[:space:]]/}" ]; then
+              echo "an open override issue number is required" >&2
+              exit 1
+            fi
+            if ! [[ "$OVERRIDE_ISSUE" =~ ^[0-9]+$ ]]; then
+              echo "override issue must be an issue number, got: $OVERRIDE_ISSUE" >&2
+              exit 1
+            fi
+            issue_state=$(gh api "repos/$GITHUB_REPOSITORY/issues/$OVERRIDE_ISSUE" --jq .state)
+            if [ "$issue_state" != "open" ]; then
+              echo "override issue #$OVERRIDE_ISSUE is not open (state: ${issue_state:-unknown})" >&2
+              exit 1
+            fi
+            jq --arg actor "$GITHUB_ACTOR" --arg reason "$OVERRIDE_REASON" --arg issue "$OVERRIDE_ISSUE" --arg issue_url "https://github.com/$GITHUB_REPOSITORY/issues/$OVERRIDE_ISSUE" '.override = {applied:true, actor:$actor, reason:$reason, issue:($issue | tonumber), issue_url:$issue_url}' "$report" > "$report.tmp"
             mv "$report.tmp" "$report"
           fi
 

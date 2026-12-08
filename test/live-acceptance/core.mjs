@@ -327,6 +327,20 @@ export function evaluatePolicy(report) {
       warnings: [...warnings, `${externalFailures.length} external observation(s) were unavailable`],
     };
   }
+  // A release pass needs breadth, not one lucky provider: a single healthy
+  // provider proves only that provider, and a router on it could still be
+  // blessing a gateway fault. Deterministic runs are exempt — their
+  // fixture fleet is one provider by design.
+  const healthyProviders = new Set(healthy.map((item) => item?.provider).filter(Boolean)).size;
+  if (report?.mode === "live" && healthyProviders < 2) {
+    return {
+      verdict: "fail",
+      release_blocking: true,
+      override_eligible: false,
+      reasons: [`live acceptance passed on only ${healthyProviders} healthy provider(s); a release pass needs at least 2 healthy providers`],
+      warnings,
+    };
+  }
   if (warnings.length || externalFailures.length) {
     return {
       verdict: "pass_with_warnings",
