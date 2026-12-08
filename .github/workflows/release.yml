@@ -607,9 +607,9 @@ jobs:
           report=live-acceptance/report.json
           test -f "$report"
           verdict=$(jq -r '.policy.verdict' "$report")
-          commit=$(jq -r '.execution.commit' "$report")
-          test "$commit" = "$COMMIT" || {
-            echo "live report commit $commit does not match tag commit $COMMIT" >&2
+          report_commit=$(jq -r '.execution.commit' "$report")
+          test "$report_commit" = "$COMMIT" || {
+            echo "live report commit $report_commit does not match tag commit $COMMIT" >&2
             exit 1
           }
           if [ "$verdict" != "pass" ] && [ "$verdict" != "pass_with_warnings" ]; then
@@ -619,7 +619,7 @@ jobs:
           healthy=$(jq '[.model_sweep[] | select(.classification == "PASS")] | length' "$report")
           providers=$(jq -r '[.model_sweep[] | select(.classification == "PASS") | .provider] | unique | length' "$report")
           observed=$(jq '.model_sweep | length' "$report")
-          section=$(printf '## Live acceptance\n\n- Verdict: `%s`\n- Commit: `%s`\n- Healthy models: `%s` across `%s` provider(s) (`%s` observed)\n- Workflow run: https://github.com/%s/actions/runs/%s' "$verdict" "$commit" "$healthy" "$providers" "$observed" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          section=$(printf '## Live acceptance\n\n- Verdict: `%s`\n- Commit: `%s`\n- Healthy models: `%s` across `%s` provider(s) (`%s` observed)\n- Workflow run: https://github.com/%s/actions/runs/%s' "$verdict" "$report_commit" "$healthy" "$providers" "$observed" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
           body=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq .body)
           if [ -n "$body" ]; then new_body=$(printf '%s\n\n%s' "$body" "$section"); else new_body="$section"; fi
           gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f body="$new_body" --jq .id >/dev/null
