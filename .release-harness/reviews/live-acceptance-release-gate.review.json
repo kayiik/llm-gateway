@@ -14,11 +14,11 @@
    "status": "established",
    "repository_identity": "https://github.com/kayiik/llm-gateway.git",
    "base_ref": "origin/main",
-   "base_commit": "ef0b8178208ce25b3c34ea4f59ffb36d99e4bc83",
-   "merge_base": "ef0b8178208ce25b3c34ea4f59ffb36d99e4bc83",
-   "head_commit": "33b916c8e5108916b51cb79ac1280f132dafc67f",
-   "head_tree": "8080fd1fa8aa25140217bbefcd27555596921ece",
-   "reviewed_source_digest": "42f307026a74065956354aeaf9427b369e2b761439650b2ff1560a6bad0e89e9",
+   "base_commit": "87a5930cd43e7bc45a45f8e48a9e2a25ef3cd369",
+   "merge_base": "87a5930cd43e7bc45a45f8e48a9e2a25ef3cd369",
+   "head_commit": "8f8a1f00a83bcaee6be33feb2a1232a21a1d5fc2",
+   "head_tree": "41d06500582ef1537c17c42e6edeb94180343550",
+   "reviewed_source_digest": "0916426534cd1c64d06c837d95f92cf727ff4060b72b133d4ae464e0a2038244",
    "changed_paths": [
     {
      "status": "modified",
@@ -30,13 +30,13 @@
      "status": "modified",
      "path": ".github/workflows/release.yml",
      "old_blob": "29a4eb8bbab7efaf0f473310cbca32f243ff43b2",
-     "new_blob": "fb763e8b10f73b492beab5f85c36b737e9d937b6"
+     "new_blob": "a948cef7f6d4615c08e016a7ec965e739c38fe8b"
     },
     {
      "status": "modified",
      "path": "CHANGELOG.md",
-     "old_blob": "8a53f689e4606d7b90689e53c12719c599b9eb3e",
-     "new_blob": "318076e4443eab719c7e9b1d7552951372e91a71"
+     "old_blob": "818746f1f2b5f4f860db8a575ad6c0239935076c",
+     "new_blob": "a326a563eeed12e678b85660b9430c70911e4cfd"
     },
     {
      "status": "modified",
@@ -49,6 +49,12 @@
      "path": "docs/TESTING.md",
      "old_blob": "b4b64a517eaa06bb087655a92a65de28f7863644",
      "new_blob": "bbca21a9e6e939b6796be5fa390a16829fbfae72"
+    },
+    {
+     "status": "modified",
+     "path": "go/internal/architecture/release_workflow_test.go",
+     "old_blob": "3617c55a7495283b86e4b925a60fea3a125af2ee",
+     "new_blob": "c4598c1840cf1d1bb19d6e7d55ba31c6cc0e7e5c"
     },
     {
      "status": "modified",
@@ -78,7 +84,7 @@
    "status": "observed",
    "evidence": {
     "source": ".github/workflows/release.yml",
-    "method": "Read the diff ef0b817..33b916c for the gate job, the image-promote dependency and the release-notes step."
+    "method": "Read the diff 87a5930..8f8a1f0 for the gate job, the image-promote dependency and the release-notes step."
    }
   },
   {
@@ -87,7 +93,7 @@
    "status": "observed",
    "evidence": {
     "source": ".github/workflows/live-acceptance.yml",
-    "method": "Read the diff ef0b817..33b916c for the override_issue input and the enforce step."
+    "method": "Read the diff 87a5930..8f8a1f0 for the override_issue input and the enforce step."
    }
   },
   {
@@ -96,25 +102,34 @@
    "status": "observed",
    "evidence": {
     "source": "test/live-acceptance/core.mjs; test/live-acceptance/core.test.mjs",
-    "method": "Read the diff ef0b817..33b916c for evaluatePolicy and the new test; ran node --test core.test.mjs locally (26 pass, 0 fail)."
+    "method": "Read the diff 87a5930..8f8a1f0 for evaluatePolicy and the new test; ran node --test core.test.mjs locally (26 pass, 0 fail)."
    }
   },
   {
    "id": "F4",
-   "claim": "No gateway Go source changes in this range: the eight changed paths are the two workflows, CHANGELOG.md, docs/ARCHITECTURE.md, docs/TESTING.md, test/live-acceptance/README.md, test/live-acceptance/core.mjs and test/live-acceptance/core.test.mjs. The CLI, HTTP, admin-authentication, console and metrics behaviour the contract covers is not touched.",
+   "claim": "No gateway behaviour changes in this range: the nine changed paths are the two workflows, CHANGELOG.md, docs/ARCHITECTURE.md, docs/TESTING.md, go/internal/architecture/release_workflow_test.go, test/live-acceptance/core.mjs, test/live-acceptance/core.test.mjs and test/live-acceptance/README.md. The only Go change is a test that pins the new release invariant; no Go source under go/internal changes, so the CLI, HTTP, admin-authentication, console and metrics behaviour the contract covers is not touched.",
    "status": "observed",
    "evidence": {
-    "source": "git diff --stat ef0b817..33b916c",
-    "method": "Listed the changed paths for the range; none are under go/."
+    "source": "git diff --stat 87a5930..8f8a1f0",
+    "method": "Listed the changed paths for the range; the single Go file is a test."
    }
   },
   {
    "id": "F5",
-   "claim": "Local verification on the reviewed head: node --test core.test.mjs passes 26/26, node scripts/check-docs.mjs passes (43 Markdown files, 53 registry entries, 28 website files), and actionlint v1.7.7 reports no findings on the workflows. The full Go suite is unaffected because no Go source changed.",
+   "claim": "Local verification on the reviewed head: node --test core.test.mjs passes 26/26, go test ./internal/architecture/ passes, node scripts/check-docs.mjs passes (43 Markdown files, 53 registry entries, 28 website files), and actionlint v1.7.7 reports no findings on the workflows.",
    "status": "observed",
    "evidence": {
-    "source": "test/live-acceptance/core.test.mjs; scripts/check-docs.mjs; .github/workflows/release.yml; .github/workflows/live-acceptance.yml",
-    "method": "Ran the three checks locally on 2026-12-08 against commit 33b916c."
+    "source": "test/live-acceptance/core.test.mjs; go/internal/architecture/release_workflow_test.go; scripts/check-docs.mjs; .github/workflows/release.yml; .github/workflows/live-acceptance.yml",
+    "method": "Ran the four checks locally on 2026-12-08 against commit 8f8a1f0."
+   }
+  },
+  {
+   "id": "F6",
+   "claim": "The architecture test that previously pinned publication without live calls now pins the new invariant: the only sanctioned live invocation is the live-acceptance gate job calling the reviewed live-acceptance workflow with enforcement on, no inconclusive override and the candidate image; publication still waits for every deterministic gate plus the live gate, and the gate stays tag-only.",
+   "status": "observed",
+   "evidence": {
+    "source": "go/internal/architecture/release_workflow_test.go",
+    "method": "Read the diff 87a5930..8f8a1f0 for TestReleasePublicationRetainsGatesWithEnforcedLiveGate and isEnforcedLiveGate; ran go test ./internal/architecture/ locally (pass)."
    }
   }
  ],
@@ -216,10 +231,10 @@
  ],
  "conclusion": {
   "action": "reuse_contract",
-  "summary": "The accepted proposition remains appropriate for the current source. The changes touch only release workflow wiring, the live-acceptance policy and override handling, the changelog and documentation; no gateway Go source changes, so the CLI and HTTP behaviours the contract covers are unchanged. The local live-acceptance policy suite passes 26/26, documentation checks pass, and actionlint is clean. The new release gate has not been exercised on a real tag push; the first tag after merge is its first live exercise."
+  "summary": "The accepted proposition remains appropriate for the current source. The changes touch only release workflow wiring, the live-acceptance policy and override handling, the changelog and documentation, plus a test pinning the new release invariant; no gateway Go source changes, so the CLI and HTTP behaviours the contract covers are unchanged. The local live-acceptance policy suite passes 26/26, the architecture suite passes, documentation checks pass, and actionlint is clean. The new release gate has not been exercised on a real tag push; the first tag after merge is its first live exercise."
  },
  "proposed": {
   "by": "unattributed",
-  "at": "2026-12-08T14:11:06.395Z"
+  "at": "2026-12-08T14:19:51.806Z"
  }
 }
