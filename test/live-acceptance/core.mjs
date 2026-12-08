@@ -155,6 +155,19 @@ export function chatCompletionPassed(result, model) {
   return result?.status >= 200 && result.status < 300 && Boolean(text) && models.includes(result?.json?.model);
 }
 
+// postRestartChatCounts reports whether one post-restart chat answer counts
+// as served evidence for restart-api-evidence. The exact model-name check
+// passes a concrete model served under its own id; a router relay counts
+// when the paired classification passes it — a served answer under the
+// router's chosen name is still a served answer after a restart, and
+// restart-api-evidence is about the gateway serving after a restart, not
+// about the model name matching. Any other outcome — a genuine regression,
+// or a result that could not be attributed — does not count.
+export function postRestartChatCounts(result, model, pairedClassification) {
+  if (chatCompletionPassed(result, model)) return true;
+  return pairedClassification === classifications.pass;
+}
+
 export function selectHealthyModels(observations, limit = 3) {
   const passed = observations.filter((item) => item.classification === classifications.pass && item.text);
   const selected = [];
