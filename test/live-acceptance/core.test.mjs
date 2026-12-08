@@ -14,6 +14,7 @@ import {
   isRouterRelay,
   normalizeModelId,
   playgroundPayload,
+  postRestartChatCounts,
   requiredChecks,
   routeResultPassed,
   schema,
@@ -194,6 +195,44 @@ test("the API and Playground call sites classify with a full observation", () =>
   assert.equal(classifyPairedObservation(playgroundGateway, playgroundDirect), classifications.pass);
   const playgroundEmpty = { ...playgroundGateway, hasText: false };
   assert.equal(classifyPairedObservation(playgroundEmpty, playgroundDirect), classifications.productRegression);
+});
+
+test("a router-substituted post-restart answer counts as served evidence", () => {
+  // The live runs showed the quirk: Kilo's router served
+  // nvidia/nemotron-3.5-super-vl:free for requested kilo-auto/free, the
+  // exact model-name check failed, and restart-api-evidence went
+  // inconclusive even though the gateway served a real answer after the
+  // restart. The paired classification is the verdict that counts.
+  const relayResult = { status: 200, json: { model: "nvidia/nemotron-3.5-super-vl:free", choices: [{ message: { content: "hi" } }] } };
+  const relayGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "nvidia/nemotron-3.5-super-vl:free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  const relayDirect = { status: 200, validEnvelope: true, upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(classifyPairedObservation(relayGateway, relayDirect), classifications.pass);
+  assert.equal(postRestartChatCounts(relayResult, "kilo-auto/free", classifications.pass), true);
+  // The same served answer does not count when the provider echoes the
+  // requested id exactly — then it is a concrete mismatch, a product
+  // regression, not a relay.
+  const echoingDirect = { status: 200, validEnvelope: true, upstreamModel: "kilo-auto/free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(classifyPairedObservation(relayGateway, echoingDirect), classifications.productRegression);
+  assert.equal(postRestartChatCounts(relayResult, "kilo-auto/free", classifications.productRegression), false);
+  // Nor when the direct probe could not attribute it.
+  assert.equal(postRestartChatCounts(relayResult, "kilo-auto/free", classifications.attributionInconclusive), false);
+  // A concrete model served under its own id counts on the exact check
+  // alone, whatever the paired verdict says.
+  const exactResult = { status: 200, json: { model: "real-model", choices: [{ message: { content: "hi" } }] } };
+  assert.equal(postRestartChatCounts(exactResult, "real-model", classifications.pass), true);
+  // And a failed answer never counts.
+  const failedResult = { status: 500, json: { model: "kilo-auto/free", choices: [] } };
+  assert.equal(postRestartChatCounts(failedResult, "kilo-auto/free", classifications.dependencyOutage), false);
+});
+
+test("restart-api-evidence counts post-restart calls from the paired classification", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  // The restart loop takes the served verdict from recordLiveCheck
+  // instead of the exact model-name check alone.
+  assert.match(source, /else ok = await recordLiveCheck\(`restart-chat:\$\{target\}`, false, result, healthy\[0\]\);/);
+  assert.match(source, /if \(ok\) restartPasses\+\+;/);
+  // And recordLiveCheck returns that verdict from the counting rule.
+  assert.match(source, /return postRestartChatCounts\(result, finalModel\.model, classification\);/);
 });
 
 test("a relay pass needs a second direct probe to agree", () => {

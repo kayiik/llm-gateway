@@ -18,6 +18,7 @@ import {
   isFreeModel,
   isRouterRelay,
   playgroundPayload,
+  postRestartChatCounts,
   routeResultPassed,
   safeExcerpt,
   schema,
@@ -540,11 +541,11 @@ async function requestWithReplay(name, path, options, passed, expectedModel) {
 async function recordLiveCheck(name, passed, result, finalModel) {
   if (passed) {
     check(name, "passed", chatText(result.json) || messagesText(result.json) || "ok", true);
-    return;
+    return true;
   }
   if (mode !== "live") {
     check(name, "failed", errorText(result), true);
-    return;
+    return false;
   }
   const gatewayObservation = buildPairedObservation(result, {
     text: chatText(result.json) || messagesText(result.json),
@@ -561,6 +562,11 @@ async function recordLiveCheck(name, passed, result, finalModel) {
     : responseEvidence(result, finalModel.model);
   const detail = `${classification}: gateway=${JSON.stringify(gateway)} direct=${JSON.stringify(responseEvidence(direct, finalModel.model))}`;
   check(name, product ? "failed" : unknown ? "inconclusive" : "warning", detail, product || unknown);
+  // The return value is the served verdict for callers that tally served
+  // answers — restartAndCheck counts a post-restart call from it, so a
+  // router relay counts there exactly as it does in the paired
+  // classification. Other callers ignore it.
+  return postRestartChatCounts(result, finalModel.model, classification);
 }
 
 async function testPlayground(identity, healthy, plans) {
@@ -841,10 +847,17 @@ async function restartAndCheck(identity, healthy, plans) {
   for (const target of [`${healthy[0].provider}/${healthy[0].model}`, plans.at(-1).name]) {
     const requestOptions = { method: "POST", key: identity.token, body: { model: target, messages: [{ role: "user", content: "hi" }], max_tokens: completionMaxTokens }, timeout: 90_000 };
     const result = await requestWithReplay(`restart-chat:${target}`, "/v1/chat/completions", requestOptions, (answer) => chatCompletionPassed(answer, healthy[0].model), healthy[0].model);
-    const ok = chatCompletionPassed(result, healthy[0].model);
-    if (ok) restartPasses++;
+    // The exact model-name check cannot tell a faithful router relay from
+    // a regression: Kilo's router substitutes a model, so a served answer
+    // under the router's chosen name never counted and
+    // restart-api-evidence went inconclusive on every live run. In live
+    // mode the paired classification decides whether the post-restart
+    // answer counts — recordLiveCheck returns that verdict — so a router
+    // substitution no longer blocks the evidence check on its own.
+    let ok = chatCompletionPassed(result, healthy[0].model);
     if (ok || mode !== "live") check(`restart-chat:${target}`, ok ? "passed" : "failed", errorText(result) || chatText(result.json), true);
-    else await recordLiveCheck(`restart-chat:${target}`, false, result, healthy[0]);
+    else ok = await recordLiveCheck(`restart-chat:${target}`, false, result, healthy[0]);
+    if (ok) restartPasses++;
   }
   const telemetry = await request("/admin/api/telemetry");
   const event = (telemetry.json?.recent || []).find((item) => item.requested === plans.at(-1).name);
