@@ -14,6 +14,23 @@ Release artifacts, image digests and published notes remain on the
 
 ### Fixed
 
+- The live-acceptance paired classification now builds the full
+  observation (served model, text, requested id) at every call site —
+  model sweep, API live checks and Playground — instead of only the
+  sweep, and a router-relay pass needs a second direct probe to agree.
+  Model ids are compared normalised (trimmed, lower-cased, provider
+  qualifier stripped), so a differently-cased or provider-qualified echo
+  still counts as an echo. No operator action; the gateway itself is
+  unchanged.
+
+### Added
+
+- Nothing yet.
+
+## [0.0.11] - 2026-12-07
+
+### Fixed
+
 - The scheduled `live acceptance` workflow no longer fails on router/alias
   models (`kilo-auto/free`, `openrouter/free`, `openai-fast`): a served
   answer under the name of the model the router chose is now treated as a
@@ -22,7 +39,20 @@ Release artifacts, image digests and published notes remain on the
 
 ### Added
 
-- Nothing yet.
+- Administrators can delete disabled projects through the admin API
+  (`DELETE /admin/api/projects/{id}`), with the deletion recorded in the
+  audit log. Projects are soft-deleted; their slugs stay reserved.
+- A feature-request issue template for the repository.
+- This operator-facing changelog.
+
+### Dependencies
+
+- Dependency updates via Dependabot (#8, #10, #16, #18, #19).
+
+### Operator action for 0.0.11
+
+- None required. No configuration, API or state change; state and keys
+  carry over.
 
 ## [0.0.10] - 2026-11-26
 
@@ -87,6 +117,7 @@ release dates and the
 than version numbers. See
 [Compatibility and upgrading](docs/UPGRADING.md#moving-an-existing-installation).
 
-[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.10...HEAD
+[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.11...HEAD
+[0.0.11]: https://github.com/kayiik/llm-gateway/compare/v0.0.10...v0.0.11
 [0.0.10]: https://github.com/kayiik/llm-gateway/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/kayiik/llm-gateway/compare/v0.0.8...v0.0.9

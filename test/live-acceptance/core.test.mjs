@@ -12,6 +12,7 @@ import {
   gatewayProviderTimeoutSeconds,
   isFreeModel,
   isRouterRelay,
+  normalizeModelId,
   playgroundPayload,
   requiredChecks,
   routeResultPassed,
@@ -148,10 +149,96 @@ test("a gateway answer for a router model is a faithful relay, not a regression"
   assert.equal(classifyPairedObservation(kiloGateway, limitedDirect), classifications.attributionInconclusive);
 });
 
+test("model ids are normalised before an echo is judged", () => {
+  assert.equal(normalizeModelId("  Kilo-Auto/Free ", "kilo-code"), "kilo-auto/free");
+  assert.equal(normalizeModelId("kilo-code/kilo-auto/free", "kilo-code"), "kilo-auto/free");
+  assert.equal(normalizeModelId("KILO-CODE/KILO-AUTO/FREE", "kilo-code"), "kilo-auto/free");
+  assert.equal(normalizeModelId("vendor/chosen-model", "kilo-code"), "vendor/chosen-model");
+  assert.equal(normalizeModelId(null, "kilo-code"), "");
+  // A differently-cased echo from the gateway is an echo, not a relay:
+  // the gateway serving the requested id under another case is a
+  // mismatch only when the provider echoes it exactly.
+  const casedGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "Kilo-Auto/Free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  const echoingDirect = { status: 200, validEnvelope: true, upstreamModel: "kilo-auto/free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(isRouterRelay(casedGateway, echoingDirect), false);
+  assert.equal(classifyPairedObservation(casedGateway, echoingDirect), classifications.productRegression);
+  // A provider-qualified echo is an echo too, even though the raw
+  // strings differ: the provider serves the requested id under its own
+  // qualifier, so the id is a concrete model, not a router.
+  const qualifiedDirect = { status: 200, validEnvelope: true, upstreamModel: "kilo-code/kilo-auto/free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(isRouterRelay(casedGateway, qualifiedDirect), false);
+  assert.equal(classifyPairedObservation(casedGateway, qualifiedDirect), classifications.productRegression);
+  // A genuinely different served name on both sides is still a relay.
+  const relayGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "other-model", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  const relayDirect = { status: 200, validEnvelope: true, upstreamModel: "reflection/beam-contributor", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(isRouterRelay(relayGateway, relayDirect), true);
+  assert.equal(classifyPairedObservation(relayGateway, relayDirect), classifications.pass);
+});
+
+test("the API and Playground call sites classify with a full observation", () => {
+  // recordLiveCheck (chat/messages) used to pass no hasText, upstreamModel
+  // or requestedModel, so a router relay there could never pass and a
+  // concrete mismatch could never be told from one. With the full
+  // observation a router relay passes and an echoed concrete model stays
+  // a product regression.
+  const apiGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  const apiDirect = { status: 200, validEnvelope: true, upstreamModel: "reflection/beam-contributor", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(classifyPairedObservation(apiGateway, apiDirect), classifications.pass);
+  const apiEcho = { status: 200, validEnvelope: true, upstreamModel: "real-model", requestedModel: "real-model", provider: "kilo-code" };
+  const apiMismatch = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "other-model", requestedModel: "real-model", provider: "kilo-code" };
+  assert.equal(classifyPairedObservation(apiMismatch, apiEcho), classifications.productRegression);
+  // The Playground passes the served model from its payload instead of a
+  // response `model` field; the shape is the same once built.
+  const playgroundGateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "liquid/lfm-3-1.7b:free", requestedModel: "openrouter/free", provider: "pollinations" };
+  const playgroundDirect = { status: 200, validEnvelope: true, upstreamModel: "particle-ai/particle-1:free", requestedModel: "openrouter/free", provider: "pollinations" };
+  assert.equal(classifyPairedObservation(playgroundGateway, playgroundDirect), classifications.pass);
+  const playgroundEmpty = { ...playgroundGateway, hasText: false };
+  assert.equal(classifyPairedObservation(playgroundEmpty, playgroundDirect), classifications.productRegression);
+});
+
+test("a relay pass needs a second direct probe to agree", () => {
+  // run.mjs only lets a relay through when a second probe agrees with the
+  // first; these are the outcomes that decision produces.
+  const gateway = { status: 200, validEnvelope: false, hasText: true, upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  const firstProbe = { status: 200, validEnvelope: true, upstreamModel: "reflection/beam-contributor", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(isRouterRelay(gateway, firstProbe), true, "first probe says router");
+  // Second probe agrees: the relay passes.
+  const agreeingProbe = { status: 200, validEnvelope: true, upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(isRouterRelay(gateway, agreeingProbe), true);
+  assert.equal(classifyPairedObservation(gateway, agreeingProbe), classifications.pass);
+  // Second probe echoes the requested id: the id is a concrete model, so
+  // the gateway's differing name is a product regression.
+  const echoingProbe = { status: 200, validEnvelope: true, upstreamModel: "kilo-auto/free", requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(isRouterRelay(gateway, echoingProbe), false);
+  assert.equal(classifyPairedObservation(gateway, echoingProbe), classifications.productRegression);
+  // Second probe fails: one probe is not enough to pass, and the result
+  // stays unattributed instead of passing or regressing on one probe.
+  const limitedProbe = { status: 429, validEnvelope: false, upstreamModel: null, requestedModel: "kilo-auto/free", provider: "kilo-code" };
+  assert.equal(isRouterRelay(gateway, limitedProbe), false);
+  assert.equal(classifyPairedObservation(gateway, limitedProbe), classifications.attributionInconclusive);
+});
+
 test("live sweep records the served model name beside the requested id", async () => {
   const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
-  assert.match(source, /hasText: Boolean\(text\), upstreamModel: result\.json\?\.model \?\? null, requestedModel: model/);
   assert.match(source, /served_model: result\.json\?\.model \?\? null/);
+});
+
+test("every paired-classification call site builds its observation with the shared helper", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  assert.match(source, /function buildPairedObservation\(result, \{ text, requestedModel, provider, validEnvelope, upstreamModel, error \}\)/);
+  assert.match(source, /hasText: Boolean\(text\),\s+upstreamModel: upstreamModel \?\? result\?\.json\?\.model \?\? null,\s+requestedModel,/);
+  // Three call sites (sweep, API live check, Playground) plus the
+  // definition itself.
+  assert.equal(source.match(/buildPairedObservation\(/g).length, 4);
+  assert.equal(source.match(/classifyPairedObservation\(gatewayObservation, direct\)/g).length, 3);
+  // No call site builds its observation inline any more.
+  assert.doesNotMatch(source, /classifyPairedObservation\(\n?\s*\{ \.\.\.result/);
+  assert.doesNotMatch(source, /classifyPairedObservation\(\{ status: response\.status\(\)/);
+  // Every direct probe goes through the second-probe helper: the first
+  // probe alone can no longer decide a relay pass.
+  assert.match(source, /async function pairedDirectProbe\(provider, model, gatewayObservation\)/);
+  assert.equal(source.match(/await directProviderProbe\(/g).length, 2);
+  assert.equal(source.match(/await pairedDirectProbe\(/g).length, 3);
 });
 
 test("live results distinguish external availability from product regressions", () => {

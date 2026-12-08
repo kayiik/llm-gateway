@@ -32,6 +32,19 @@ export function isFreeModel(provider, model) {
 // outcome, an error or another member's answer, and not as the harness's
 // abort. The gateway's default waits up to 300 seconds for an answer to
 // begin; two thirds of the harness's limit leaves it time to answer.
+// normalizeModelId trims, lower-cases, and strips a leading
+// `<provider>/` qualifier from a served or requested model id, so a
+// provider-qualified or differently-cased echo of the requested id still
+// counts as an echo. Without a provider the qualifier cannot be told
+// apart from a real path segment, so only case and whitespace are
+// normalised.
+export function normalizeModelId(value, provider) {
+  const id = String(value ?? "").trim().toLowerCase();
+  const prefix = String(provider ?? "").trim().toLowerCase();
+  if (prefix && id.startsWith(`${prefix}/`)) return id.slice(prefix.length + 1);
+  return id;
+}
+
 export function gatewayProviderTimeoutSeconds(modelTimeoutMs) {
   return Math.max(1, Math.floor((Number(modelTimeoutMs) * 2) / 3 / 1000));
 }
@@ -62,7 +75,7 @@ export function classifyPairedObservation(gateway, direct) {
   // different model name (or none) for the same request, and the router may
   // pick a different model on each call, so the gateway's served name is
   // not compared against the direct probe's served name, only against the
-  // requested id. A concrete model the provider echoes exactly stays a
+  // requested id, on normalised ids. A concrete model the provider echoes exactly stays a
   // product regression when the gateway's served name differs.
   if (isRouterRelay(gateway, direct)) return classifications.pass;
   if (directClass === classifications.pass) {
@@ -100,17 +113,26 @@ export function classifyPairedObservation(gateway, direct) {
 // `upstreamModel` is the raw `model` from the response JSON, or null when
 // the response carries none; `hasText` is whether the answer carried
 // usable content. A concrete model the provider echoes exactly is never a
-// relay: a differing gateway name for it is a real regression.
+// relay: a differing gateway name for it is a real regression. Echoes are
+// compared on normalised ids (trimmed, lower-cased, provider qualifier
+// stripped), so a differently-cased or provider-qualified echo such as
+// `Kilo-Auto/Free` or `kilo-code/kilo-auto/free` still counts as an echo
+// and cannot be passed off as a relay. One probe is never enough to pass:
+// run.mjs asks a second direct probe to agree before it lets a relay
+// verdict through, so a single fluke answer cannot bless the gateway.
+// `provider` (on either observation) names the provider whose qualifier
+// is stripped.
 export function isRouterRelay(gateway, direct) {
   if (!gateway || !direct) return false;
   if (!(gateway.status >= 200 && gateway.status < 300)) return false;
   if (!gateway.hasText) return false;
   if (!(direct.status >= 200 && direct.status < 300)) return false;
   if (!direct.validEnvelope) return false;
-  const requested = gateway.requestedModel ?? direct.requestedModel;
+  const provider = gateway.provider ?? direct.provider;
+  const requested = normalizeModelId(gateway.requestedModel ?? direct.requestedModel, provider);
   if (!requested) return false;
-  if (gateway.upstreamModel === requested) return false;
-  return direct.upstreamModel !== requested;
+  if (normalizeModelId(gateway.upstreamModel, provider) === requested) return false;
+  return normalizeModelId(direct.upstreamModel, provider) !== requested;
 }
 
 // directProviderObservation reads a provider's direct answer for attribution:
