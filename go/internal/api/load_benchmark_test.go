@@ -105,6 +105,11 @@ func setupGatewayLoad(tb testing.TB, unauthenticated, minted bool) loadSetup {
 		s.APIKey = "benchmark-admin"
 		s.APIKeys = nil
 		s.AllowUnauthenticatedAPI = unauthenticated
+		// Benchmarks measure handler cost, not authentication or rate
+		// limiting, so they opt into the old permissive posture
+		// explicitly instead of tripping the secure defaults. See
+		// permitLegacyDataPlane.
+		permitLegacyDataPlane(s)
 		s.GatewayPreamble = ""
 		s.Providers = map[string]*config.ProviderConfig{"echo": {Type: "echo"}}
 		s.Endpoints = map[string]*config.EndpointConfig{}

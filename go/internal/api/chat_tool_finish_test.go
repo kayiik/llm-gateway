@@ -35,6 +35,11 @@ func setupAPISmokeFixture(t *testing.T, upstream http.Handler) http.Handler {
 		*s = *config.Defaults()
 		s.APIKey = "fixture-gateway-token"
 		s.AllowUnauthenticatedAPI = false
+		// These fixtures authenticate /v1 with the static key as a
+		// convenience and issue far more than the default rate limit in
+		// one minute, so they opt into the old permissive posture
+		// explicitly. See permitLegacyDataPlane.
+		permitLegacyDataPlane(s)
 		s.Providers = map[string]*config.ProviderConfig{
 			"fixture": {Type: "openai_compatible", BaseURL: server.URL, APIKey: "fixture-upstream-token"},
 		}

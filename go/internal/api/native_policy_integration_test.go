@@ -117,6 +117,7 @@ func newNativePolicyFixture(t *testing.T) *nativePolicyFixture {
 		config.Update(func(s *config.Settings) { *s = old })
 	})
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey, s.APIKeys, s.AllowUnauthenticatedAPI, s.SSOEnabled = "gateway-fixture", nil, false, false
 		s.GatewayPreamble, s.CredentialEncryptionKey = "", ""
 		s.Providers = map[string]*config.ProviderConfig{
@@ -171,6 +172,7 @@ func TestResponsesMetadataThroughPublicHTTP(t *testing.T) {
 			t.Run(fmt.Sprintf("metadata=%v/%s", metadata, path), func(t *testing.T) {
 				f := newNativePolicyFixture(t)
 				config.Update(func(s *config.Settings) {
+					permitLegacyDataPlane(s)
 					s.APIKey = "gateway-token"
 					s.Providers["responses"].ForceApiSupport = true
 				})
@@ -273,6 +275,7 @@ func TestResponsesMetadataThroughPublicHTTP(t *testing.T) {
 func TestResponsesMaterialUsageIsNotOptionalMetadata(t *testing.T) {
 	f := newNativePolicyFixture(t)
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.Providers["responses"].ForceApiSupport = true
 	})

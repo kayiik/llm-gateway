@@ -79,6 +79,7 @@ func TestMessagesRoutesAnswerErrorsInAnthropicsEnvelope(t *testing.T) {
 	router.ResetTelemetryState()
 	old := *config.Get()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.APIKeys = nil
 		s.AllowUnauthenticatedAPI = false

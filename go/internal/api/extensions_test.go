@@ -47,6 +47,7 @@ func useExtensionsAPI(t *testing.T, encrypted bool) *httptest.Server {
 		iam.ResetForTests()
 	})
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey, s.APIKeys, s.AllowUnauthenticatedAPI, s.SSOEnabled = "admin-secret", nil, false, false
 		s.CredentialEncryptionKey = ""
 		if encrypted {

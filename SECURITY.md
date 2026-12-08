@@ -29,10 +29,10 @@ runtime configuration. Use synthetic reproduction data.
 - **Human portal**: verified reverse-proxy SSO identity. Mutations must be
   same-origin.
 - **Data plane**: active project key, unless deliberate unauthenticated local
-  mode is enabled. Static administrator keys are also accepted there but bypass
-  key and project allowlists and quotas, so never hand them to clients. This is
-  deprecated: the next major release refuses them on `/v1` by default, and
-  `LLMGW_ADMIN_KEYS_ON_DATA_PLANE=false` refuses them now.
+  mode is enabled. Static administrator keys are refused there by default;
+  set `LLMGW_ADMIN_KEYS_ON_DATA_PLANE=true` to keep accepting them while
+  clients move to project keys. When accepted they bypass key and project
+  allowlists and quotas, so never hand them to clients. This is deprecated.
 - **Unauthenticated local mode**: accepts any token, or none, because clients
   often send placeholder keys. Browser requests whose `Origin` is not a
   loopback host are refused with `403` unless they carry a gateway-issued key,

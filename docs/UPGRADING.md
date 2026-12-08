@@ -195,15 +195,17 @@ are not merged.
 
 ## Deprecated behavior
 
-The static administrator keys, `LLMGW_API_KEY` and `LLMGW_API_KEYS`, still
-authenticate `/v1/*` requests, without key or project policy and quotas. That is
-deprecated: the next major release refuses them on `/v1/*` by default. Before
-upgrading to it, give every client a gateway-issued project key. The first
-`/v1` request each static key authenticates logs a warning naming the key's
-fingerprint, and with `LLMGW_ACCESS_LOG=json` every such request is logged with
-`caller` `admin_key` and that `key_fingerprint`. Set
-`LLMGW_ADMIN_KEYS_ON_DATA_PLANE=false` to refuse them now, or `true` to keep
-accepting them after the default changes.
+The static administrator keys, `LLMGW_API_KEY` and `LLMGW_API_KEYS`, are
+refused on `/v1/*` by default; when accepted they carry no key or project
+policy and quotas. That use is deprecated: give every client a gateway-issued
+project key. The first `/v1` request each static key authenticates logs a
+warning naming the key's fingerprint, and with `LLMGW_ACCESS_LOG=json` every
+such request is logged with `caller` `admin_key` and that `key_fingerprint`.
+Set `LLMGW_ADMIN_KEYS_ON_DATA_PLANE=true` to keep accepting them while
+clients move. The per-caller rate limit also defaults on now:
+`LLMGW_RATE_LIMIT_PER_MINUTE=120` admits 120 data-plane requests per minute
+from one caller; set `0` to turn it off, or raise it if a single client
+legitimately bursts past it.
 
 ## Breaking compatibility already in effect
 

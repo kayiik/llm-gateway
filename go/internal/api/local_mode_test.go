@@ -23,6 +23,7 @@ func useLocalMode(t *testing.T) {
 		providers.ResetProviders()
 	})
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey, s.APIKeys, s.AllowUnauthenticatedAPI = "", nil, true
 		s.Providers = map[string]*config.ProviderConfig{}
 		s.Endpoints = map[string]*config.EndpointConfig{}
@@ -127,6 +128,7 @@ func TestLocalModeRefusesNonLoopbackOriginWithAnError(t *testing.T) {
 func TestAuthenticatedModeIgnoresTheOrigin(t *testing.T) {
 	useLocalMode(t)
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey, s.AllowUnauthenticatedAPI = "fixture-admin", false
 	})
 	request := httptest.NewRequest(http.MethodGet, "/v1/models", nil)

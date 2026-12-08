@@ -23,6 +23,7 @@ func TestPublicHTTPStreamingToolConversations(t *testing.T) {
 					wirePath := map[string]string{"chat": "/chat/completions", "responses": "/responses", "messages": "/v1/messages"}[wire]
 					f.catalogSurfaces = []string{wirePath}
 					config.Update(func(s *config.Settings) {
+						permitLegacyDataPlane(s)
 						s.APIKey = "gateway-token"
 						s.Providers["chat"].RegistryID = "openrouter"
 						s.Providers["responses"].ForceApiSupport = true
@@ -94,7 +95,10 @@ func TestContainerMessagesStreamingRegressions(t *testing.T) {
 	for _, ingress := range []string{"chat", "responses"} {
 		t.Run(ingress, func(t *testing.T) {
 			f := newNativePolicyFixture(t)
-			config.Update(func(s *config.Settings) { s.APIKey = "gateway-token" })
+			config.Update(func(s *config.Settings) {
+				permitLegacyDataPlane(s)
+				s.APIKey = "gateway-token"
+			})
 			var calls atomic.Int32
 			f.inference = func(w http.ResponseWriter, r *http.Request, body map[string]any) {
 				stage := calls.Add(1)

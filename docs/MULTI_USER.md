@@ -36,12 +36,11 @@ must also be same-origin.
 
 `/v1/*` accepts an active gateway-issued project key. The resolved principal
 carries project, role, model/provider policy, and quota limits through the
-request path. The static administrator keys are accepted too, but belong to no
-principal or project, so key and project allowlists and quotas do not apply to
-them; give clients project keys. Their use on `/v1` is deprecated and the next
-major release refuses it by default; set
-[`LLMGW_ADMIN_KEYS_ON_DATA_PLANE=false`](CONFIGURATION.md#server-and-state) to
-refuse it now.
+request path. The static administrator keys are refused by default; set
+[`LLMGW_ADMIN_KEYS_ON_DATA_PLANE=true`](CONFIGURATION.md#server-and-state) to
+keep accepting them while clients move to project keys. When accepted they
+belong to no principal or project, so key and project allowlists and quotas do
+not apply to them; give clients project keys. Their use on `/v1` is deprecated.
 
 ## SSO trust boundary
 

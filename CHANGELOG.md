@@ -12,6 +12,20 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+### Changed
+
+- Static administrator keys are refused on `/v1/*` by default
+  (`LLMGW_ADMIN_KEYS_ON_DATA_PLANE` now defaults to `false`); the console
+  and `/admin/api/*` still accept them. Operators whose clients still use
+  the static key on `/v1` must give those clients gateway-issued project
+  keys, or set `LLMGW_ADMIN_KEYS_ON_DATA_PLANE=true` until they do. The
+  shipped compose files now default the same way. See
+  [Compatibility and upgrading](docs/UPGRADING.md#deprecated-behavior).
+- The per-caller rate limit is on by default: one caller may start 120
+  data-plane requests per minute (`LLMGW_RATE_LIMIT_PER_MINUTE` now
+  defaults to `120`, was unlimited). A caller over it is refused with
+  `429` and a `Retry-After`; set `0` to turn it off.
+
 ### Fixed
 
 - The live-acceptance paired classification now builds the full

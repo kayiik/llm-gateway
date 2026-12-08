@@ -156,14 +156,15 @@ var staticKeysWarned sync.Map
 
 // warnStaticKeyOnDataPlane logs, once per key, that a client authenticated a
 // /v1 request with a static administrator key, naming the key by its
-// fingerprint so the operator can find the client before the default turns.
+// fingerprint so the operator can find the client and move it to a
+// gateway-issued project key.
 func warnStaticKeyOnDataPlane(token string) {
 	fingerprint := staticKeyFingerprint(token)
 	if _, seen := staticKeysWarned.LoadOrStore(fingerprint, true); seen {
 		return
 	}
 	log.Printf("warning: a /v1 request authenticated with the static administrator key %s: static keys on the data plane "+
-		"are deprecated and the next major release refuses them by default; give the client a gateway-issued project key, "+
+		"are deprecated and refused by default; give the client a gateway-issued project key, "+
 		"then set LLMGW_ADMIN_KEYS_ON_DATA_PLANE=false", fingerprint)
 }
 

@@ -158,6 +158,11 @@ func setupCharacterization(t *testing.T) *httptest.Server {
 	config.Update(func(s *config.Settings) {
 		*s = *config.Defaults()
 		s.APIKey = "fixture-gateway-token"
+		// Golden replays authenticate /v1 with the static key and issue
+		// far more than the default rate limit in one minute, so this
+		// fixture opts into the old permissive posture explicitly.
+		// See permitLegacyDataPlane.
+		permitLegacyDataPlane(s)
 		s.Policies.Defaults.RetryMaxAttempts = 1
 		s.Policies.Defaults.CircuitFailureThreshold = 0
 	})

@@ -58,6 +58,7 @@ func realtimeFixture(t *testing.T, respond http.HandlerFunc, nativeSurfaces ...s
 	}))
 	t.Cleanup(upstream.Close)
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey, s.APIKeys, s.AllowUnauthenticatedAPI, s.SSOEnabled = "gateway-fixture", nil, false, false
 		s.GatewayPreamble, s.CredentialEncryptionKey = "", ""
 		s.Providers = map[string]*config.ProviderConfig{

@@ -183,8 +183,8 @@ type Settings struct {
 	APIKeys                 []string `yaml:"api_keys"`
 	AllowUnauthenticatedAPI bool     `yaml:"allow_unauthenticated_api"`
 	// AdminKeysOnDataPlane lets the static administrator keys authenticate
-	// /v1 requests. It is deprecated: the next major release refuses them
-	// there by default.
+	// /v1 requests. It is deprecated and off by default: set it to true
+	// only while clients still need to move to gateway-issued project keys.
 	AdminKeysOnDataPlane bool   `yaml:"admin_keys_on_data_plane"`
 	RateLimitPerMinute   int    `yaml:"rate_limit_per_minute"`
 	GatewayPreamble      string `yaml:"gateway_preamble"`
@@ -263,7 +263,8 @@ func Defaults() *Settings {
 		GithubCopilotEditorVersion:     "vscode/1.95.3",
 		GithubCopilotIntegrationID:     "vscode-chat",
 		AnthropicDiscoveryAliases:      true,
-		AdminKeysOnDataPlane:           true,
+		AdminKeysOnDataPlane:           false,
+		RateLimitPerMinute:             120,
 		SSOAdminGroup:                  "llmgw-admin",
 		SSOAutoProvision:               true,
 	}

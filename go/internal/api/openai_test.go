@@ -58,6 +58,7 @@ func TestCanceledNonStreamingRequestsCancelUpstreamWithoutRetry(t *testing.T) {
 				router.ResetTelemetryState()
 			})
 			config.Update(func(settings *config.Settings) {
+				permitLegacyDataPlane(settings)
 				settings.AllowUnauthenticatedAPI = true
 				settings.APIKey = ""
 				settings.Providers = map[string]*config.ProviderConfig{
@@ -224,6 +225,7 @@ func TestChatResponseEnvelopeNormalization(t *testing.T) {
 	}))
 	defer upstream.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.AllowUnauthenticatedAPI = false
 		s.Providers = map[string]*config.ProviderConfig{"fixture": {Type: "openai_compatible", BaseURL: upstream.URL, APIKey: "fixture"}}
@@ -319,6 +321,7 @@ func setupResponsesAPITest(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "test-secret"
 		s.AllowUnauthenticatedAPI = false
 		s.Providers = map[string]*config.ProviderConfig{"echo": {Type: "echo"}}
@@ -793,6 +796,7 @@ func TestResponsesEndpointPreservesNativeResponsesPayload(t *testing.T) {
 	}))
 	defer upstream.Close()
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "test-secret"
 		s.Providers = map[string]*config.ProviderConfig{
 			"native": {

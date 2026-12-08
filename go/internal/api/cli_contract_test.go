@@ -74,6 +74,7 @@ func setupCLIContractTest(t *testing.T) (*httptest.Server, func() []cliUpstreamC
 	upstreamA := newUpstream("fixture-a", "model-a")
 	upstreamB := newUpstream("fixture-b", "model-b")
 	config.Update(func(s *config.Settings) {
+		permitLegacyDataPlane(s)
 		s.APIKey = "gateway-token"
 		s.APIKeys = nil
 		s.AllowUnauthenticatedAPI = false
@@ -333,6 +334,7 @@ func TestPublicHTTPToolConversations(t *testing.T) {
 					wirePath := map[string]string{"chat": "/chat/completions", "responses": "/responses", "messages": "/v1/messages"}[wire]
 					f.catalogSurfaces = []string{wirePath}
 					config.Update(func(s *config.Settings) {
+						permitLegacyDataPlane(s)
 						s.APIKey = "gateway-token"
 						s.Providers["chat"].RegistryID = "openrouter"
 						s.Providers["responses"].ForceApiSupport = true
