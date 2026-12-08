@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0.0",
+  "review_digest": "34f1d74f92784916747b1df83e431e71b6b8d3c1d6a3f511675c813c9f5688f6",
+  "events": [
+    {
+      "by": "gateway-release-coordinator (owner-delegated)",
+      "at": "2026-12-08T21:16:23.301Z"
+    }
+  ]
+}
