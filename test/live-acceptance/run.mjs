@@ -16,6 +16,7 @@ import {
   evaluatePolicy,
   gatewayProviderTimeoutSeconds,
   isFreeModel,
+  isRouterRelay,
   playgroundPayload,
   routeResultPassed,
   safeExcerpt,
@@ -281,6 +282,50 @@ async function directCatalogProbe(provider) {
   }
 }
 
+// buildPairedObservation builds the full observation a paired
+// classification needs from one gateway answer: the raw served name,
+// whether it carried usable text, and the requested id. Every
+// classifyPairedObservation call site builds its observation through this
+// helper so no site can silently drop a field again — the sweep used to
+// be the only wired site while the API and Playground sites passed no
+// hasText/upstreamModel/requestedModel and so could never recognise a
+// router relay. Callers pass validEnvelope for their own pass condition:
+// the sweep's exact-name check; the API and Playground sites pass false
+// because reaching the paired classification already means their own
+// pass condition failed, so the observation must not re-pass on model
+// name and text alone — a genuine router relay is still rescued by
+// isRouterRelay. `upstreamModel` defaults to the answer's `model` field;
+// the Playground passes the served model from its payload instead.
+// `error` defaults to errorText(result); the Playground passes its
+// routed text because a 2xx there carries no error field.
+function buildPairedObservation(result, { text, requestedModel, provider, validEnvelope, upstreamModel, error }) {
+  return {
+    ...result,
+    error: error ?? errorText(result),
+    validEnvelope,
+    hasText: Boolean(text),
+    upstreamModel: upstreamModel ?? result?.json?.model ?? null,
+    requestedModel,
+    provider,
+  };
+}
+
+// pairedDirectProbe returns the direct probe that decides a paired
+// classification. A single probe can false-pass a relay: one answer
+// under another model name (or with no model name at all) is weak
+// evidence the requested id is a router, and routers are
+// nondeterministic. When the first probe says "router", a second probe
+// must agree before the relay can pass; the second probe is the
+// decisive one, so an echo there stays a product regression and a
+// failed second probe leaves the result unattributed instead of passing
+// on one probe. The second probe only runs when a relay pass is
+// actually on the table.
+async function pairedDirectProbe(provider, model, gatewayObservation) {
+  const first = await directProviderProbe(provider, model);
+  if (!isRouterRelay(gatewayObservation, first)) return first;
+  return await directProviderProbe(provider, model);
+}
+
 async function sweepProvider(provider, models) {
   const candidates = models
     .filter((row) => row?.disabled !== true && row?.published !== false)
@@ -305,10 +350,15 @@ async function sweepProvider(provider, models) {
     // the answer carried text, and the requested id, so it can tell a
     // faithful router relay from a gateway that mismatched a concrete
     // model the provider echoes exactly.
-    const gatewayObservation = { ...result, error: errorText(result), validEnvelope: Boolean(text) && result.json?.model === model, hasText: Boolean(text), upstreamModel: result.json?.model ?? null, requestedModel: model };
+    const gatewayObservation = buildPairedObservation(result, {
+      text,
+      requestedModel: model,
+      provider,
+      validEnvelope: Boolean(text) && result.json?.model === model,
+    });
     let direct = null;
     if (mode === "live" && classifyObservation(gatewayObservation) !== classifications.pass) {
-      direct = await directProviderProbe(provider, model);
+      direct = await pairedDirectProbe(provider, model, gatewayObservation);
     }
     const classification = direct ? classifyPairedObservation(gatewayObservation, direct) : classifyObservation(gatewayObservation);
     report.model_sweep.push({
@@ -496,11 +546,14 @@ async function recordLiveCheck(name, passed, result, finalModel) {
     check(name, "failed", errorText(result), true);
     return;
   }
-  const direct = await directProviderProbe(finalModel.provider, finalModel.model);
-  const classification = classifyPairedObservation(
-    { ...result, error: errorText(result), validEnvelope: false },
-    direct,
-  );
+  const gatewayObservation = buildPairedObservation(result, {
+    text: chatText(result.json) || messagesText(result.json),
+    requestedModel: finalModel.model,
+    provider: finalModel.provider,
+    validEnvelope: false,
+  });
+  const direct = await pairedDirectProbe(finalModel.provider, finalModel.model, gatewayObservation);
+  const classification = classifyPairedObservation(gatewayObservation, direct);
   const product = classification === classifications.productRegression;
   const unknown = classification === classifications.attributionInconclusive;
   const gateway = result.firstEvidence
@@ -585,8 +638,19 @@ async function testPlayground(identity, healthy, plans) {
       } else {
         const final = healthy.find((item) => item.provider === payload?.served?.provider && item.model === payload?.served?.model) ||
           members.find((item) => !item.provider.startsWith("fault-")) || healthy[0];
-        const direct = await directProviderProbe(final.provider, final.model);
-        const classification = classifyPairedObservation({ status: response.status(), error: routed, validEnvelope: false }, direct);
+        const gatewayObservation = buildPairedObservation(
+          { status: response.status(), error: routed },
+          {
+            text: assistantText,
+            requestedModel: final.model,
+            provider: final.provider,
+            validEnvelope: false,
+            upstreamModel: payload?.served?.model ?? null,
+            error: routed,
+          },
+        );
+        const direct = await pairedDirectProbe(final.provider, final.model, gatewayObservation);
+        const classification = classifyPairedObservation(gatewayObservation, direct);
         const product = classification === classifications.productRegression;
         const unknown = classification === classifications.attributionInconclusive;
         check(`playground:${target}`, product ? "failed" : unknown ? "inconclusive" : "warning", `${classification}: ${routed}`, product || unknown);
