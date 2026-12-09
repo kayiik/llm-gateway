@@ -45,6 +45,26 @@ Release artifacts, image digests and published notes remain on the
   qualifier stripped), so a differently-cased or provider-qualified echo
   still counts as an echo. No operator action; the gateway itself is
   unchanged.
+- The live-acceptance restart-api-evidence check now counts a
+  post-restart answer the router relayed under a different model name,
+  instead of marking the check inconclusive when the served model
+  differs from the requested one (#30). No operator action; the gateway
+  itself is unchanged.
+
+### Dependencies
+
+- `llm-translate` 0.0.7 → 0.0.8 (#31): Kilo's `kilo-auto/free` router
+  serves `reflection/beam-contributor` responses carrying a top-level
+  `generationId` field, which the response-fidelity assessment now
+  knows as display metadata. `POST /v1/messages` is no longer refused
+  with `response_semantics_unassessed at generationId` when Beam serves.
+- `llm-translate` 0.0.8 → 0.0.9 (#32): Pollinations Chat responses
+  carry a top-level `user_tier` field, which the assessment now knows
+  as display metadata, so `/v1/messages` via `pollinations/openai-fast`
+  is no longer refused with `response_semantics_unassessed at
+  user_tier`; and `tool_calls` is no longer sent as `null` on text-only
+  assistant messages, so multi-turn `/v1/messages` sessions no longer
+  fail on Beam with `param=messages.2.tool_calls`.
 
 ### Added
 
