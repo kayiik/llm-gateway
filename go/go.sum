@@ -10,8 +10,8 @@ github.com/hashicorp/golang-lru/v2 v2.0.7 h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs
 github.com/hashicorp/golang-lru/v2 v2.0.7/go.mod h1:QeFd9opnmA6QUJc5vARoKUSoFhyfM2/ZepoAG6RGpeM=
 github.com/kayiik/llm-provider-auth v0.0.2 h1:2+luRSw3V8cef8CF94yRHAuiPGIvMVihflcQKC+sFyM=
 github.com/kayiik/llm-provider-auth v0.0.2/go.mod h1:ZkX5PAVlTomHuglA8dTvrk/inNexe7YQq0Oey+dj8nc=
-github.com/kayiik/llm-translate v0.0.8 h1:Skogg8KCGV2CNY6zTDOATq1ClkdBYfYlhwWC6Y0BEtU=
-github.com/kayiik/llm-translate v0.0.8/go.mod h1:TCmZ3uDwod5ZenNLa07GeA/aMutKKZCJnmfMLvmvl/0=
+github.com/kayiik/llm-translate v0.0.9 h1:tPw9rY3MfhERiiyINosM5HyS7csHe8PZMmB7lePs5TI=
+github.com/kayiik/llm-translate v0.0.9/go.mod h1:TCmZ3uDwod5ZenNLa07GeA/aMutKKZCJnmfMLvmvl/0=
 github.com/kayiik/llmgw-core v0.0.7 h1:c8Mm/mcxq6xKp+aameDtRwcU7fzV2AriDP4TcmjYa3I=
 github.com/kayiik/llmgw-core v0.0.7/go.mod h1:Q3khvNjmScer2a7J2rvy4t92oMK/wEgx5MH1AbvcAyc=
 github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=
