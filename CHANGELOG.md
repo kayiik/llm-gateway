@@ -61,7 +61,7 @@ Release artifacts, image digests and published notes remain on the
   ended — a gateway refusal with the gateway's error text, a harness
   timeout kill with the timeout that fired, or a plain success —
   instead of leaving only an exit code behind (#34). A lane killed by the
-  harness 180s invoke timeout is recorded as `harness_timeout` with
+  harness invoke timeout is recorded as `harness_timeout` with
   exit code 143; the same exit code from anything else is recorded as
   `terminated_by_signal`. No operator action; the gateway itself is
   unchanged.
@@ -74,7 +74,7 @@ Release artifacts, image digests and published notes remain on the
   provider that never answers still fails verification after the
   budget, and unverified models stay unpublished. The live-acceptance
   automation wait is 20 minutes instead of 10, because sequential
-  probes at the new budget can take ~15 minutes for a full check.
+  probes at the new budget can take ~15 minutes for a full check (#38).
 - A Playground failure in live acceptance no longer kills the run: one
   target that fails — for example a browser wait that times out — is
   recorded as failed and the run continues to the Claude and restart
@@ -82,13 +82,13 @@ Release artifacts, image digests and published notes remain on the
   The Playground answer wait is 180 seconds with one short retry,
   clearing the gateway's 120-second data-plane timeout; the old
   70-second wait timed out on slow reasoning models the gateway would
-  still have answered. No operator action; the gateway itself is
+  still have answered (#38). No operator action; the gateway itself is
   unchanged.
 - The Claude lane timeout in live acceptance is 180 seconds instead of
   120: lanes were killed while the gateway was healthy, because a slow
-  reasoning model plus CLI startup needs more than 120 seconds. Lanes
-  still record how they ended, with the timeout that fired. No operator
-  action; the gateway itself is unchanged.
+  reasoning model plus CLI startup needs more than 120 seconds (#38).
+  Lanes still record how they ended, with the timeout that fired. No
+  operator action; the gateway itself is unchanged.
 
 ### Dependencies
 
