@@ -115,6 +115,12 @@ Release artifacts, image digests and published notes remain on the
   completes keeps its claim and its evidence, however it ended, so a
   genuinely dead model still fails verification and stays unpublished
   (#40).
+- The live-acceptance four-turn prompts now live outside the chain
+  closure: the two-track Claude refactor had moved the `turns` array
+  inside it while the capability check below the tracks still read it,
+  so a verification run died with `turns is not defined` after all nine
+  lanes had passed. The harness tests pin that the declaration precedes
+  the chain (#41). No operator action; the gateway itself is unchanged.
 
 ### Dependencies
 
