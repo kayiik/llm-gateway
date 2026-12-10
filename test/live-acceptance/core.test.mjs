@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { planLiveDispatch } from "./dispatch.mjs";
 import {
   buildRoutePlans,
   chatCompletionPassed,
@@ -23,6 +24,86 @@ import {
   selectHealthyModels,
   sendWithReplay,
 } from "./core.mjs";
+
+function manualDispatch(overrides = {}) {
+  return {
+    GITHUB_SHA: "a".repeat(40),
+    GITHUB_RUN_ID: "123",
+    GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_REPOSITORY: "example/gateway",
+    GITHUB_WORKFLOW_REF: "example/gateway/.github/workflows/live-acceptance.yml@refs/heads/main",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    LLMGW_DISPATCH_REASON: "Recheck the provider after its outage ended",
+    LLMGW_DISPATCH_ENFORCE: "true",
+    LLMGW_DISPATCH_ALLOW_INCONCLUSIVE: "false",
+    ...overrides,
+  };
+}
+
+test("only overlapping manual runs of the exact candidate and policy share a group", () => {
+  const original = planLiveDispatch(manualDispatch());
+  const repeated = planLiveDispatch(manualDispatch({
+    GITHUB_RUN_ID: "124",
+    GITHUB_RUN_ATTEMPT: "2",
+    LLMGW_DISPATCH_REASON: "Collect current evidence for the same candidate",
+  }));
+  assert.equal(original.manual, true);
+  assert.equal(repeated.group, original.group);
+  assert.equal(repeated.diagnostic_reason, "Collect current evidence for the same candidate");
+  assert.equal(repeated.run_id, "124");
+  assert.equal(repeated.run_attempt, "2");
+  assert.equal(Object.hasOwn(repeated, "policy"), false, "request context is not acceptance evidence");
+  assert.equal(Object.hasOwn(repeated, "verdict"), false);
+
+  for (const change of [
+    { GITHUB_SHA: "b".repeat(40) },
+    { LLMGW_DISPATCH_IMAGE: `registry.example.invalid/gateway@sha256:${"c".repeat(64)}` },
+    { LLMGW_DISPATCH_ENFORCE: "false" },
+    { LLMGW_DISPATCH_ALLOW_INCONCLUSIVE: "true" },
+    { LLMGW_DISPATCH_OVERRIDE_REASON: "Documented dependency outage" },
+    { LLMGW_DISPATCH_OVERRIDE_ISSUE: "42" },
+  ]) {
+    assert.notEqual(planLiveDispatch(manualDispatch(change)).group, original.group, JSON.stringify(change));
+  }
+  const reasonCase = (reason) => planLiveDispatch(manualDispatch({ LLMGW_DISPATCH_OVERRIDE_REASON: reason })).group;
+  assert.notEqual(reasonCase("dependency a"), reasonCase("dependency A"), "case-distinct inputs cannot collapse in Actions");
+});
+
+test("every direct manual request needs a bounded diagnostic reason", () => {
+  for (const reason of ["", " \n\t", "x".repeat(501)]) {
+    assert.throws(() => planLiveDispatch(manualDispatch({ LLMGW_DISPATCH_REASON: reason })), /diagnostic reason/);
+  }
+  assert.equal(planLiveDispatch(manualDispatch({ LLMGW_DISPATCH_REASON: " x " })).diagnostic_reason, "x");
+  assert.equal(planLiveDispatch(manualDispatch({ LLMGW_DISPATCH_REASON: "x".repeat(500) })).diagnostic_reason.length, 500);
+});
+
+test("scheduled drift and reusable release calls cannot be cancelled by manual concurrency", () => {
+  const manual = planLiveDispatch(manualDispatch());
+  for (const caller of [
+    { GITHUB_EVENT_NAME: "schedule" },
+    { GITHUB_EVENT_NAME: "push", GITHUB_WORKFLOW_REF: "example/gateway/.github/workflows/release.yml@refs/tags/v0.0.0" },
+    { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_WORKFLOW_REF: "example/gateway/.github/workflows/release.yml@refs/heads/main" },
+  ]) {
+    const env = manualDispatch({ ...caller, LLMGW_DISPATCH_REASON: "" });
+    const current = planLiveDispatch(env);
+    assert.equal(current.manual, false);
+    assert.notEqual(current.group, manual.group);
+    assert.notEqual(planLiveDispatch({ ...env, GITHUB_RUN_ID: "124" }).group, current.group);
+    assert.notEqual(planLiveDispatch({ ...env, GITHUB_RUN_ATTEMPT: "2" }).group, current.group);
+  }
+});
+
+test("invalid candidate identity or policy cannot produce a concurrency plan", () => {
+  for (const change of [
+    { GITHUB_SHA: "main" },
+    { GITHUB_RUN_ID: "" },
+    { GITHUB_RUN_ATTEMPT: "0" },
+    { GITHUB_REPOSITORY: "" },
+    { GITHUB_WORKFLOW_REF: "" },
+    { LLMGW_DISPATCH_ENFORCE: "yes" },
+    { LLMGW_DISPATCH_ALLOW_INCONCLUSIVE: "yes" },
+  ]) assert.throws(() => planLiveDispatch(manualDispatch(change)));
+});
 
 test("a Playground answer is read whether it streamed or not", () => {
   assert.deepEqual(playgroundPayload("application/json", '{"served":{"provider":"a"}}'), { served: { provider: "a" } });
