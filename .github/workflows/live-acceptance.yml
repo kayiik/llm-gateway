@@ -5,6 +5,10 @@ on:
     - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
+      diagnostic_reason:
+        description: Explain why this candidate needs a new live run (no secrets; 1–500 characters)
+        type: string
+        required: true
       enforce:
         description: Fail unless live evidence passes; dependency-only warnings remain nonblocking
         type: boolean
@@ -52,14 +56,41 @@ permissions:
   contents: read
   packages: read
 
-concurrency:
-  group: live-acceptance-${{ github.ref }}
-  cancel-in-progress: false
+env:
+  LLMGW_DISPATCH_REASON: ${{ inputs.diagnostic_reason }}
+  LLMGW_DISPATCH_IMAGE: ${{ inputs.candidate_image }}
+  LLMGW_DISPATCH_ENFORCE: ${{ inputs.enforce }}
+  LLMGW_DISPATCH_ALLOW_INCONCLUSIVE: ${{ inputs.allow_inconclusive }}
+  LLMGW_DISPATCH_OVERRIDE_REASON: ${{ inputs.override_reason }}
+  LLMGW_DISPATCH_OVERRIDE_ISSUE: ${{ inputs.override_issue }}
 
 jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      group: ${{ steps.plan.outputs.group }}
+      manual: ${{ steps.plan.outputs.manual }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.3"
+
+      - name: Validate request and isolate concurrency
+        id: plan
+        run: node test/live-acceptance/dispatch.mjs plan
+
   live:
+    needs: dispatch
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    concurrency:
+      group: ${{ needs.dispatch.outputs.group }}
+      cancel-in-progress: ${{ needs.dispatch.outputs.manual == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,6 +107,9 @@ jobs:
           LLMGW_ACCEPTANCE_MODE: live
           LLMGW_ACCEPTANCE_REPORT: ${{ github.workspace }}/test/live-acceptance/report.json
         run: node test/live-acceptance/bootstrap-report.mjs
+
+      - name: Retain request context with the new evidence
+        run: node test/live-acceptance/dispatch.mjs record
 
       - name: Install pinned harness and browser
         working-directory: test/live-acceptance
@@ -187,7 +221,9 @@ jobs:
         if: always()
         with:
           name: live-acceptance-${{ github.sha }}
-          path: test/live-acceptance/report.json
+          path: |
+            test/live-acceptance/report.json
+            test/live-acceptance/dispatch.json
           if-no-files-found: error
           retention-days: 30
 
