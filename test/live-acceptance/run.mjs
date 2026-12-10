@@ -829,17 +829,17 @@ async function testClaude(identity, healthy, plans) {
   // have no session between them. Each track pushes its own lane entries;
   // the report is re-sorted into canonical lane order afterwards, so a
   // run's report reads the same however the tracks interleaved.
+  const sessionID = randomUUID();
+  const memoryA = `alpha-${randomBytes(4).toString("hex")}`;
+  const memoryB = `beta-${randomBytes(4).toString("hex")}`;
+  const turns = [
+    `Remember this token for our conversation: ${memoryA}. Acknowledge briefly.`,
+    "Return the token I asked you to remember.",
+    `Also remember this second token: ${memoryB}. Acknowledge briefly.`,
+    "Return both remembered tokens, separated by one space.",
+  ];
   const chainPromise = (async () => {
     const chainRequired = [];
-    const sessionID = randomUUID();
-    const memoryA = `alpha-${randomBytes(4).toString("hex")}`;
-    const memoryB = `beta-${randomBytes(4).toString("hex")}`;
-    const turns = [
-      `Remember this token for our conversation: ${memoryA}. Acknowledge briefly.`,
-      "Return the token I asked you to remember.",
-      `Also remember this second token: ${memoryB}. Acknowledge briefly.`,
-      "Return both remembered tokens, separated by one space.",
-    ];
     for (let index = 0; index < turns.length; index++) {
       const resume = index === 0 ? ["--session-id", sessionID] : ["--resume", sessionID];
       const result = await invoke(`four-turn-${index + 1}`, target, turns[index], ["--tools=", ...resume], true);
