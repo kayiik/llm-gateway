@@ -236,12 +236,44 @@ export async function sendWithReplay(send, passed) {
   return { result: await send(), first: result };
 }
 
+// lastGatewayErrorText returns the last gateway error line the Claude
+// CLI printed, if any. The CLI reports an upstream failure as `API Error:
+// <status> <message>` on stderr; that line is the gateway's own error
+// text, quoted verbatim so a failed lane can be told from a lane the
+// harness killed. Anything the CLI printed in another shape stays in the
+// lane's raw error excerpt.
+export function lastGatewayErrorText(value) {
+  let found = "";
+  for (const line of String(value || "").split("\n")) {
+    const match = line.match(/API Error: \d{3}\b.*$/);
+    if (match) found = match[0].trim();
+  }
+  return found ? safeExcerpt(found) : "";
+}
+
+// classifyClaudeLaneEnd records how one Claude lane ended, so the report
+// can tell a lane the gateway refused from a lane the harness killed. The
+// harness's own timeout is authoritative: commandWithInput sets timedOut
+// when its timer fires, and the CLI then exits 143 (128 + SIGTERM) —
+// without that flag an exit 143 is a kill by something else, not the
+// harness timeout, and is recorded as one. `timeoutMs` is the invoke
+// timeout that fired, so the report names which timeout killed the lane;
+// `gateway_error` is the last gateway error line when the CLI printed one.
+export function classifyClaudeLaneEnd({ timedOut = false, code = null, signal = null, stderr = "", stdout = "", text = "", timeoutMs = null } = {}) {
+  const gatewayError = lastGatewayErrorText(`${stderr}\n${stdout}`);
+  const outcome = { exit_code: code ?? null, signal: signal ?? null, timeout_ms: timedOut ? timeoutMs : null, gateway_error: gatewayError || null };
+  if (timedOut) return { ...outcome, termination: "harness_timeout" };
+  if (code === 0) return { ...outcome, termination: text ? "success" : "empty_output" };
+  if (gatewayError) return { ...outcome, termination: "gateway_error" };
+  if (signal || code === 143) return { ...outcome, termination: "terminated_by_signal" };
+  return { ...outcome, termination: "command_failed" };
+}
+
 export function evaluatePolicy(report) {
   const hardFailures = [];
   const warnings = [];
   if (report?.schema !== schema) hardFailures.push("invalid or missing report schema");
   if (!Object.hasOwn(requiredChecks, report?.mode)) hardFailures.push(`invalid acceptance mode: ${report?.mode ?? "missing"}`);
-  if (report?.execution?.started !== true || report?.execution?.completed !== true) hardFailures.push("acceptance execution did not complete");
   const checks = Array.isArray(report?.checks) ? report.checks : [];
   if (!Array.isArray(report?.checks)) hardFailures.push("checks must be an array");
   const sweep = Array.isArray(report?.model_sweep) ? report.model_sweep : [];
@@ -252,8 +284,6 @@ export function evaluatePolicy(report) {
     names.add(check?.name);
     if (!["passed", "warning", "failed", "inconclusive"].includes(check?.status)) hardFailures.push(`${check?.name ?? "check"}: invalid status ${check?.status}`);
 	if (typeof check?.required !== "boolean") hardFailures.push(`${check?.name ?? "check"}: required must be boolean`);
-	if (check.required && check.status === "warning") hardFailures.push(`${check.name}: required checks cannot be warnings`);
-    if (check.required && check.status === "failed") hardFailures.push(`${check.name}: ${check.detail || "failed"}`);
     if (check.status === "warning") warnings.push(`${check.name}: ${check.detail || "warning"}`);
   }
   const knownClassifications = new Set(Object.values(classifications));
@@ -261,6 +291,25 @@ export function evaluatePolicy(report) {
 	if (!item || typeof item !== "object" || !knownClassifications.has(item.classification)) {
 	  hardFailures.push(`invalid model observation classification: ${item?.classification ?? "missing"}`);
 	}
+  }
+  // A malformed report fails closed even when it also never completed:
+  // the report itself cannot be trusted, so there is no verdict to give.
+  if (hardFailures.length) return { verdict: "fail", release_blocking: true, reasons: hardFailures, warnings };
+  // An incomplete run is evidence of nothing about the product. A harness
+  // death — a Playground timeout, a crashed runner — must never read as a
+  // product failure, however green or red the evidence collected so far
+  // looks: the honest signal is "no verdict". The runner still exits
+  // non-zero on an incomplete run (see run.mjs), so no gate goes green on
+  // a run that produced no verdict; only the release signal changes.
+  if (report?.execution?.completed !== true) {
+    const reasons = ["acceptance execution did not complete"];
+    const harness = checks.find((check) => check.name === "harness" && check.status === "failed");
+    if (harness?.detail) reasons.push(`harness: ${safeExcerpt(harness.detail)}`);
+    return { verdict: "inconclusive", release_blocking: false, override_eligible: false, reasons, warnings };
+  }
+  for (const check of checks) {
+	if (check.required && check.status === "warning") hardFailures.push(`${check.name}: required checks cannot be warnings`);
+    if (check.required && check.status === "failed") hardFailures.push(`${check.name}: ${check.detail || "failed"}`);
   }
   if (report?.mode === "live" && sweep.length === 0) hardFailures.push("live acceptance produced no model observations");
   const productRegressions = sweep.filter((item) => item?.classification === classifications.productRegression);

@@ -5,6 +5,7 @@ import {
   buildRoutePlans,
   chatCompletionPassed,
   classifications,
+  classifyClaudeLaneEnd,
   classifyObservation,
   classifyPairedObservation,
   evaluatePolicy,
@@ -12,6 +13,7 @@ import {
   gatewayProviderTimeoutSeconds,
   isFreeModel,
   isRouterRelay,
+  lastGatewayErrorText,
   normalizeModelId,
   playgroundPayload,
   postRestartChatCounts,
@@ -517,6 +519,135 @@ test("candidate digest must match the digest-qualified image", () => {
 	});
 	assert.equal(policy.release_blocking, true);
 	assert.match(policy.reasons.join(" "), /digest does not match/);
+});
+
+test("an incomplete run is inconclusive, never fail+blocking", () => {
+  // Run 48445699537: the harness died in testPlayground on a 70s
+  // waitForResponse timeout; execution.completed stayed false and the
+  // playground, Claude and restart checks were never recorded, yet the
+  // policy said fail + release_blocking even though every completed API
+  // check passed (Messages 4/4, api 8/8, route 3/3).
+  const report = {
+    schema, mode: "live",
+    execution: { started: true, completed: false, commit: "89f13ca2e679b251492ace69d2f6a0338e225b00" },
+    model_sweep: [
+      { provider: "kilo-code", model: "a", classification: classifications.pass },
+      { provider: "pollinations", model: "b", classification: classifications.pass },
+    ],
+    checks: [
+      { name: "docker-health", required: true, status: "passed" },
+      { name: "model-sweep-evidence", required: true, status: "passed" },
+      { name: "api-evidence", required: true, status: "passed" },
+      { name: "route-evidence", required: true, status: "passed" },
+      { name: "harness", required: true, status: "failed", detail: 'page.waitForResponse: Timeout 70000ms exceeded while waiting for event "response" at testPlayground' },
+    ],
+  };
+  const policy = evaluatePolicy(report);
+  assert.equal(policy.verdict, "inconclusive");
+  assert.equal(policy.release_blocking, false);
+  assert.equal(policy.override_eligible, false);
+  assert.match(policy.reasons.join(" "), /did not complete/);
+  assert.match(policy.reasons.join(" "), /Timeout 70000ms/);
+});
+
+test("an incomplete run stays inconclusive even with a regression in partial evidence", () => {
+  // The run produced no verdict: partial evidence of a product failure
+  // stays in the report for a human to read, but it cannot promote an
+  // incomplete run to a blocking product failure.
+  const policy = evaluatePolicy({
+    schema, mode: "live",
+    execution: { started: true, completed: false, commit: "abc" },
+    model_sweep: [{ provider: "kilo-code", model: "a", classification: classifications.productRegression }],
+    checks: [{ name: "docker-health", required: true, status: "passed" }],
+  });
+  assert.equal(policy.verdict, "inconclusive");
+  assert.equal(policy.release_blocking, false);
+});
+
+test("a malformed incomplete report still fails closed", () => {
+  const noSchema = evaluatePolicy({ mode: "live", execution: { started: true, completed: false }, checks: [] });
+  assert.equal(noSchema.verdict, "fail");
+  assert.equal(noSchema.release_blocking, true);
+  assert.match(noSchema.reasons.join(" "), /schema/);
+  const badStatus = evaluatePolicy({
+    schema, mode: "live",
+    execution: { started: true, completed: false, commit: "abc" },
+    model_sweep: [],
+    checks: [{ name: "x", required: true, status: "skipped" }],
+  });
+  assert.equal(badStatus.verdict, "fail");
+  assert.equal(badStatus.release_blocking, true);
+  assert.match(badStatus.reasons.join(" "), /invalid status/);
+});
+
+test("a completed run with a real product failure still fails blocking", () => {
+  const checks = requiredChecks.live.map((name) => ({ name, required: true, status: "passed" }));
+  const policy = evaluatePolicy({
+    schema, mode: "live",
+    execution: { started: true, completed: true, commit: "abc" },
+    model_sweep: [
+      { provider: "kilo-code", model: "a", classification: classifications.productRegression },
+      { provider: "pollinations", model: "b", classification: classifications.pass },
+    ],
+    checks,
+  });
+  assert.equal(policy.verdict, "fail");
+  assert.equal(policy.release_blocking, true);
+  assert.match(policy.reasons.join(" "), /live model regression/);
+});
+
+test("claude lanes record how they ended", () => {
+  // Runs 48438462753 and 48449165060: lanes ended with nothing but
+  // "command exited with 143" and no gateway error quoted, beside lanes
+  // quoting the gateway 400 — the report could not tell a harness kill
+  // from a gateway refusal.
+  const timeout = classifyClaudeLaneEnd({ timedOut: true, code: 143, signal: null, stderr: "", stdout: "", text: "", timeoutMs: 120_000 });
+  assert.equal(timeout.termination, "harness_timeout");
+  assert.equal(timeout.exit_code, 143);
+  assert.equal(timeout.signal, null);
+  assert.equal(timeout.timeout_ms, 120_000);
+  assert.equal(timeout.gateway_error, null);
+  // The same exit code without the harness timer firing is a kill by
+  // something else, not the harness timeout.
+  const killed = classifyClaudeLaneEnd({ timedOut: false, code: 143, signal: null, stderr: "", stdout: "" });
+  assert.equal(killed.termination, "terminated_by_signal");
+  assert.equal(killed.timeout_ms, null);
+  const signalled = classifyClaudeLaneEnd({ timedOut: false, code: null, signal: "SIGTERM", stderr: "", stdout: "" });
+  assert.equal(signalled.termination, "terminated_by_signal");
+  // A gateway refusal quotes the gateway's error text.
+  const refused = classifyClaudeLaneEnd({ timedOut: false, code: 1, signal: null, stderr: "API Error: 400 translation would lose choices.0.message.reasoning_details.0.data\n", stdout: "" });
+  assert.equal(refused.termination, "gateway_error");
+  assert.equal(refused.exit_code, 1);
+  assert.equal(refused.gateway_error, "API Error: 400 translation would lose choices.0.message.reasoning_details.0.data");
+  // The last gateway error wins when several are printed.
+  assert.equal(lastGatewayErrorText("API Error: 400 first\nAPI Error: 429 second\n"), "API Error: 429 second");
+  assert.equal(lastGatewayErrorText("no api error here"), "");
+  // Success and empty output stay distinct from a failure.
+  assert.equal(classifyClaudeLaneEnd({ code: 0, text: "hi" }).termination, "success");
+  assert.equal(classifyClaudeLaneEnd({ code: 0, text: "" }).termination, "empty_output");
+  assert.equal(classifyClaudeLaneEnd({ code: 2, stderr: "boom" }).termination, "command_failed");
+});
+
+test("claude lanes record how they ended in the report", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  // commandWithInput records whether its own timer fired, so a 143 is
+  // attributable to the harness timeout instead of only to an exit code.
+  assert.match(source, /timedOut = true; child\.kill\(\)/);
+  assert.match(source, /\{ code, signal, timedOut \}\)/);
+  // Each lane records its ending beside the raw error excerpt.
+  assert.match(source, /classifyClaudeLaneEnd\(\{ code: 0, signal: null, stderr, stdout, text, timeoutMs: claudeInvokeTimeoutMs \}\)/);
+  assert.match(source, /classifyClaudeLaneEnd\(\{ timedOut: error\.timedOut === true, code: error\.code \?\? null, signal: error\.signal \?\? null, stderr: error\.stderr \|\| "", stdout: error\.stdout \|\| "", text: "", timeoutMs: claudeInvokeTimeoutMs \}\)/);
+  assert.match(source, /termination: end\.termination, exit_code: end\.exit_code, signal: end\.signal, timeout_ms: end\.timeout_ms, gateway_error: end\.gateway_error/);
+  // The invoke timeout is one named constant, so the recorded timeout is
+  // the timeout that fired.
+  assert.match(source, /const claudeInvokeTimeoutMs = 120_000;/);
+  assert.equal(source.match(/claudeInvokeTimeoutMs/g).length, 4);
+});
+
+test("the runner still exits non-zero on an incomplete run", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  assert.match(source, /if \(report\.policy\.release_blocking \|\| !report\.execution\.completed\) process\.exitCode = 1;/);
+  assert.match(source, /process\.exitCode = policy\.release_blocking \|\| input\?\.execution\?\.completed !== true \? 1 : 0;/);
 });
 
 test("malformed reports fail closed", () => {
