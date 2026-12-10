@@ -569,3 +569,155 @@ func jsonBody(value any) *bytes.Reader {
 	raw, _ := json.Marshal(value)
 	return bytes.NewReader(raw)
 }
+
+// A check interrupted mid-verify — the shutdown that killed the gateway
+// while Kilo was being probed — must leave no failed record, consume no
+// daily claim, and allow a re-probe after restart, while a check that
+// completes with genuine failures keeps its claim and its evidence.
+func TestInterruptedAnonymousCheckIsDiscardedAndReprobed(t *testing.T) {
+	setupAnonymousAutomationAPITest(t)
+	t.Setenv(anonymousProviderAutomationEnv, "true")
+	var probes atomic.Int32
+	probeStarted := make(chan struct{})
+	probeRelease := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"slow-model","tier":"turbo","usage_based_only":false,"model_type":"chat","schema_endpoints":["openai"]}]}`))
+		case "/chat/completions":
+			// The first probe blocks until its context ends, as a probe
+			// in flight when the process is stopped does; later probes
+			// answer, as the upstream does once it is reachable again.
+			// The probe's client may abandon the request without closing
+			// the connection, so the handler also ends when the test
+			// releases it, or the server would never close.
+			if probes.Add(1) == 1 {
+				close(probeStarted)
+				select {
+				case <-r.Context().Done():
+				case <-probeRelease:
+				}
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"chat_1","model":"slow-model","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	// Closed explicitly at the end, after releasing the blocked probe: a
+	// deferred close would run before the cleanup that releases it.
+	profile := providers.AnonymousProviderProfile{
+		RegistryID: "llm7", ProviderID: "interrupted-fixture",
+		RuntimeType: "openai_compatible", BaseURL: upstream.URL,
+	}
+	orchestrator, err := newAnonymousOrchestrator(providers.Current(), []providers.AnonymousProviderProfile{profile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan []anonymous.Result, 1)
+	go func() { done <- orchestrator.RunOnce(ctx) }()
+	select {
+	case <-probeStarted:
+	case <-time.After(30 * time.Second):
+		t.Fatal("probe never started")
+	}
+	// The shutdown lands mid-verify.
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("interrupted run did not end after cancel")
+	}
+	if probes.Load() != 1 {
+		t.Fatalf("probes=%d", probes.Load())
+	}
+	// No failed record: the cancelled probe is not evidence the model is
+	// dead. Discover reconciled the model as unverified before probing;
+	// that is not a failure either.
+	evidence, err := iam.ProviderModelEvidenceFor(profile.ProviderID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evidence["slow-model"].State == "failed" {
+		t.Fatalf("interrupted probe recorded as failed: %+v", evidence["slow-model"])
+	}
+	checks, err := iam.LastProviderChecks("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range checks[profile.ProviderID] {
+		if check.Operation == iam.CheckVerify {
+			t.Fatalf("interrupted check recorded a verify outcome: %+v", check)
+		}
+	}
+	// The claim is consumed until recovery: a fresh run right now must not
+	// re-probe, so the recovery below is what releases it.
+	if results := orchestrator.RunOnce(context.Background()); len(results) != 0 || probes.Load() != 1 {
+		t.Fatalf("run before recovery re-probed: results=%+v probes=%d", results, probes.Load())
+	}
+	// Recovery, as the next process start does: the claim is released, the
+	// partial evidence is invalidated, and the mark is cleared.
+	recoverInterruptedAnonymousProviderChecks([]providers.AnonymousProviderProfile{profile})
+	if interrupted, err := iam.AnonymousProviderCheckInProgress(profile.ProviderID); err != nil || interrupted {
+		t.Fatalf("in-progress mark after recovery=%v err=%v", interrupted, err)
+	}
+	if claimed, err := iam.ClaimAnonymousProviderCheck(profile.ProviderID, time.Now(), anonymousProviderAutomationInterval); err != nil || !claimed {
+		t.Fatalf("claim after recovery=%v err=%v", claimed, err)
+	}
+	// The re-probe now verifies the model that the shutdown had failed.
+	// (The claim above consumed the day again, so release it once more for
+	// the re-probe run.)
+	if err := iam.ReleaseAnonymousProviderCheck(profile.ProviderID); err != nil {
+		t.Fatal(err)
+	}
+	results := orchestrator.RunOnce(context.Background())
+	if len(results) != 1 || results[0].Success != true {
+		t.Fatalf("re-probe results=%+v", results)
+	}
+	evidence, err = iam.ProviderModelEvidenceFor(profile.ProviderID, "")
+	if err != nil || evidence["slow-model"].State != "verified" {
+		t.Fatalf("evidence after re-probe=%+v err=%v", evidence, err)
+	}
+	close(probeRelease)
+	upstream.Close()
+}
+
+// A check that completes with genuine failures keeps its claim and its
+// failed evidence: recovery must not rescue a dead provider.
+func TestCompletedFailedCheckKeepsClaimAndEvidence(t *testing.T) {
+	setupAnonymousAutomationAPITest(t)
+	t.Setenv(anonymousProviderAutomationEnv, "true")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"dead-model","tier":"turbo","usage_based_only":false,"model_type":"chat","schema_endpoints":["openai"]}]}`))
+		case "/chat/completions":
+			http.Error(w, "unsupported", http.StatusBadRequest)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	profile := providers.AnonymousProviderProfile{
+		RegistryID: "llm7", ProviderID: "dead-fixture",
+		RuntimeType: "openai_compatible", BaseURL: upstream.URL,
+	}
+	results := runAnonymousAutomation(t, []providers.AnonymousProviderProfile{profile})
+	if len(results) != 1 || results[0]["success"] != false {
+		t.Fatalf("results=%+v", results)
+	}
+	evidence, err := iam.ProviderModelEvidenceFor(profile.ProviderID, "")
+	if err != nil || evidence["dead-model"].State != "failed" {
+		t.Fatalf("evidence=%+v err=%v", evidence, err)
+	}
+	// Recovery must be a no-op for a completed check: no mark was left.
+	recoverInterruptedAnonymousProviderChecks([]providers.AnonymousProviderProfile{profile})
+	if claimed, err := iam.ClaimAnonymousProviderCheck(profile.ProviderID, time.Now(), anonymousProviderAutomationInterval); err != nil || claimed {
+		t.Fatalf("completed failed check lost its claim: claimed=%v err=%v", claimed, err)
+	}
+	evidence, err = iam.ProviderModelEvidenceFor(profile.ProviderID, "")
+	if err != nil || evidence["dead-model"].State != "failed" {
+		t.Fatalf("evidence after recovery=%+v err=%v", evidence, err)
+	}
+}

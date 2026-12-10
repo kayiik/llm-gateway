@@ -694,10 +694,10 @@ test("claude lanes record how they ended", () => {
   assert.equal(killed.termination, "terminated_by_signal");
   assert.equal(killed.timeout_ms, null);
   // The recorded timeout follows the lane timeout: a lane killed at the
-  // current 180-second budget records 180 seconds, not the old 120.
-  const slow = classifyClaudeLaneEnd({ timedOut: true, code: 143, signal: null, stderr: "", stdout: "", text: "", timeoutMs: 180_000 });
+  // current 420-second budget records 420 seconds, not the old 180.
+  const slow = classifyClaudeLaneEnd({ timedOut: true, code: 143, signal: null, stderr: "", stdout: "", text: "", timeoutMs: 420_000 });
   assert.equal(slow.termination, "harness_timeout");
-  assert.equal(slow.timeout_ms, 180_000);
+  assert.equal(slow.timeout_ms, 420_000);
   assert.equal(slow.gateway_error, null);
   const signalled = classifyClaudeLaneEnd({ timedOut: false, code: null, signal: "SIGTERM", stderr: "", stdout: "" });
   assert.equal(signalled.termination, "terminated_by_signal");
@@ -727,11 +727,11 @@ test("claude lanes record how they ended in the report", async () => {
   assert.match(source, /termination: end\.termination, exit_code: end\.exit_code, signal: end\.signal, timeout_ms: end\.timeout_ms, gateway_error: end\.gateway_error/);
   // The invoke timeout is one named constant, so the recorded timeout is
   // the timeout that fired.
-  assert.match(source, /const claudeInvokeTimeoutMs = 180_000;/);
+  assert.match(source, /const claudeInvokeTimeoutMs = 420_000;/);
   assert.equal(source.match(/claudeInvokeTimeoutMs/g).length, 4);
 });
 
-test("nine sequential claude lanes at the lane timeout fit the job budget", async () => {
+test("claude lanes fit the job budget on two tracks at the per-lane timeout", async () => {
   const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../.github/workflows/live-acceptance.yml", import.meta.url), "utf8");
   // The dispatch job gets 5 minutes; the live job gets the rest. The lane
@@ -739,15 +739,37 @@ test("nine sequential claude lanes at the lane timeout fit the job budget", asyn
   const jobMinutes = Math.max(...[...workflow.matchAll(/timeout-minutes: (\d+)/g)].map((match) => Number(match[1])));
   assert.equal(jobMinutes, 60);
   const value = Number(source.match(/const claudeInvokeTimeoutMs = ([\d_]+);/)[1].replaceAll("_", ""));
-  assert.equal(value, 180_000);
-  // Battle test 3 lost 11 lanes to a 120-second kill while the gateway
-  // was healthy, so the budget must clear the gateway's own 120-second
-  // data-plane timeout — and nine sequential lanes at the new budget
-  // (exact-hi, four four-turn, three routes, read-tool) must still fit
-  // the workflow's live-job budget with room for the rest of the run.
-  assert.ok(value > gatewayProviderTimeoutSeconds(180_000) * 1000, "lane budget must clear the gateway timeout");
-  assert.equal(9 * value, 27 * 60 * 1000);
-  assert.ok(9 * value < jobMinutes * 60 * 1000, "nine lanes worst case must fit the live-job budget");
+  assert.equal(value, 420_000);
+  // Battle tests 3 and 4 lost lanes to 120- and 180-second kills while the
+  // gateway was healthy, so the budget must clear three sequential
+  // 120-second gateway calls plus CLI startup — and nine sequential lanes
+  // at that budget (63 minutes) would not fit the live-job budget, which
+  // is why the lanes run in two tracks: the four-turn session chain,
+  // which must stay sequential, concurrent with the independent lanes.
+  assert.ok(value > 3 * gatewayProviderTimeoutSeconds(180_000) * 1000, "lane budget must clear three sequential gateway calls");
+  assert.ok(9 * value > jobMinutes * 60 * 1000, "nine sequential lanes at the new budget would not fit the live-job budget");
+  assert.match(source, /const chainPromise = /);
+  assert.match(source, /const independentPromise = /);
+  assert.match(source, /await Promise\.all\(\[chainPromise, independentPromise\]\)/);
+  assert.match(source, /await Promise\.all\(lanes\.map\(/);
+  // The worst case is the four-turn chain alone: four lanes at the budget.
+  assert.equal(4 * value, 28 * 60 * 1000);
+  assert.ok(4 * value < jobMinutes * 60 * 1000, "four-turn chain worst case must fit the live-job budget");
+  // Independent lanes get their own config and workspace, so concurrent
+  // CLI processes never share either.
+  assert.match(source, /const laneDirs = async \(name\) => \{/);
+  assert.match(source, /CLAUDE_CONFIG_DIR: dirs\.config/);
+});
+
+test("the api-stage call timeout matches the gateway timeout", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  // Battle test 4 lost route/api counts to a 90-second harness budget
+  // aborting calls the gateway would still have answered, so the
+  // API-stage timeout is one named constant equal to the gateway's own
+  // 120-second data-plane timeout, used at every API-stage call site.
+  assert.match(source, /const apiStageTimeoutMs = 120_000;/);
+  assert.equal(source.match(/timeout: apiStageTimeoutMs/g).length, 3);
+  assert.ok(!source.includes("timeout: 90_000"), "no API-stage call keeps the old 90-second budget");
 });
 
 test("the playground wait clears the gateway timeout and retries once, briefly", async () => {

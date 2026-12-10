@@ -193,7 +193,12 @@ func serve() error {
 	defer retentionStop()
 	rosterStop := roster.Default().Start(context.Background())
 	defer rosterStop()
-	automationStop := api.StartAnonymousProviderAutomation(context.Background(), providerRuntime)
+	// The automation runs under the shutdown context, not a background one:
+	// on SIGTERM its in-flight check is cancelled, so the orchestrator does
+	// not record the shutdown's cancelled probes as upstream failures, and
+	// the next process recovers the interrupted check instead of standing
+	// on poisoned evidence for a day.
+	automationStop := api.StartAnonymousProviderAutomation(ctx, providerRuntime)
 	defer automationStop()
 
 	// Local providers are surfaced via the /admin "Detect local" button, not
