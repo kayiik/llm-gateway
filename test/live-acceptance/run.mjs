@@ -10,6 +10,7 @@ import {
   buildRoutePlans,
   chatCompletionPassed,
   classifications,
+  classifyClaudeLaneEnd,
   classifyObservation,
   classifyPairedObservation,
   directProviderObservation,
@@ -89,7 +90,12 @@ async function commandWithInput(file, args, input, options = {}) {
     const child = spawn(file, args, { cwd: repo, ...options, stdio: ["pipe", "pipe", "pipe"] });
     const stdout = [];
     const stderr = [];
-    const timer = options.timeout ? setTimeout(() => child.kill(), options.timeout) : null;
+    // Whether this command's own timeout fired. The caller needs the fact,
+    // not just the exit code: a SIGTERM kill makes the CLI exit 143, which
+    // is indistinguishable from a kill by anything else unless the timer
+    // that fired is recorded here.
+    let timedOut = false;
+    const timer = options.timeout ? setTimeout(() => { timedOut = true; child.kill(); }, options.timeout) : null;
     child.stdout.on("data", (chunk) => stdout.push(chunk));
     child.stderr.on("data", (chunk) => stderr.push(chunk));
     child.on("error", rejectCommand);
@@ -100,7 +106,7 @@ async function commandWithInput(file, args, input, options = {}) {
         stderr: Buffer.concat(stderr).toString().trim(),
       };
       if (code === 0) resolveCommand(result);
-      else rejectCommand(Object.assign(new Error(`command exited with ${signal || code}`), result, { code, signal }));
+      else rejectCommand(Object.assign(new Error(`command exited with ${signal || code}`), result, { code, signal, timedOut }));
     });
     child.stdin.end(input);
   });
@@ -697,6 +703,10 @@ async function testClaude(identity, healthy, plans) {
   };
   const cliVersion = await command(claudeCommand, ["--version"], { cwd: claudeWorkspace, env, timeout: 15_000 });
   report.execution.claude_version = cliVersion.stdout;
+  // The one timeout that can kill a lane. It is a named constant so the
+  // timeout recorded on a killed lane is the timeout that actually fired,
+  // and the 120s value is not re-typed (and drifted) at the call sites.
+  const claudeInvokeTimeoutMs = 120_000;
   const invoke = async (name, model, prompt, extra = [], persist = false) => {
     try {
       const persistence = persist ? [] : ["--no-session-persistence"];
@@ -707,14 +717,20 @@ async function testClaude(identity, healthy, plans) {
         autoCompactEnabled: false,
         env: { DISABLE_PROMPT_CACHING: "1", CLAUDE_CODE_DISABLE_THINKING: "1" },
       };
-      const { stdout, stderr } = await commandWithInput(claudeCommand, ["-p", "--bare", "--settings", JSON.stringify(settings), "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-chrome", "--model", "claude-sonnet-4-6", ...persistence, "--permission-prompts", "none", ...extra], prompt, { cwd: claudeWorkspace, env, timeout: 120_000 });
+      const { stdout, stderr } = await commandWithInput(claudeCommand, ["-p", "--bare", "--settings", JSON.stringify(settings), "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-chrome", "--model", "claude-sonnet-4-6", ...persistence, "--permission-prompts", "none", ...extra], prompt, { cwd: claudeWorkspace, env, timeout: claudeInvokeTimeoutMs });
       const text = stdout.trim();
-      report.claude.push({ name, model, status: text ? "passed" : "failed", text: safeExcerpt(text), warning: safeExcerpt(stderr) });
-      return { passed: Boolean(text), text, stderr };
+      // Every lane records how it ended — a gateway refusal with the
+      // gateway's error text, a harness timeout kill with the timeout
+      // that fired, or a plain success — so the report can attribute a
+      // failed lane instead of leaving only an exit code behind.
+      const end = classifyClaudeLaneEnd({ code: 0, signal: null, stderr, stdout, text, timeoutMs: claudeInvokeTimeoutMs });
+      report.claude.push({ name, model, status: text ? "passed" : "failed", text: safeExcerpt(text), warning: safeExcerpt(stderr), termination: end.termination, exit_code: end.exit_code, signal: end.signal, timeout_ms: end.timeout_ms, gateway_error: end.gateway_error });
+      return { passed: Boolean(text), text, stderr, termination: end.termination };
     } catch (error) {
       const detail = [error.stderr, error.stdout, error.message].filter(Boolean).join("\n");
-      report.claude.push({ name, model, status: "failed", error: diagnosticExcerpt(detail) });
-      return { passed: false, text: "", stderr: detail };
+      const end = classifyClaudeLaneEnd({ timedOut: error.timedOut === true, code: error.code ?? null, signal: error.signal ?? null, stderr: error.stderr || "", stdout: error.stdout || "", text: "", timeoutMs: claudeInvokeTimeoutMs });
+      report.claude.push({ name, model, status: "failed", error: diagnosticExcerpt(detail), termination: end.termination, exit_code: end.exit_code, signal: end.signal, timeout_ms: end.timeout_ms, gateway_error: end.gateway_error });
+      return { passed: false, text: "", stderr: detail, termination: end.termination };
     }
   };
   const required = [];
@@ -744,7 +760,7 @@ async function testClaude(identity, healthy, plans) {
   const passed = required.filter(([, result]) => result.passed).length;
   for (const [name, result] of required) {
     if (result.passed) check(`claude:${name}`, "passed", result.text, false);
-    else check(`claude:${name}`, "warning", result.stderr || "empty output", false);
+    else check(`claude:${name}`, "warning", result.termination ? `${result.termination}: ${result.stderr || "empty output"}` : (result.stderr || "empty output"), false);
   }
   const byName = Object.fromEntries(required);
   const conversationPassed = turns.every((_, index) => byName[`four-turn-${index + 1}`]?.passed === true);
@@ -885,7 +901,10 @@ async function runAcceptance() {
     const input = JSON.parse(await readFile(process.env.LLMGW_ACCEPTANCE_INPUT, "utf8"));
     const policy = evaluatePolicy(input);
     console.log(JSON.stringify(policy, null, 2));
-    process.exitCode = policy.release_blocking ? 1 : 0;
+    // An inconclusive verdict is non-blocking by design, but it is still
+    // not a pass: a caller that only reads the exit code must not treat
+    // "no verdict" as a green run.
+    process.exitCode = policy.release_blocking || input?.execution?.completed !== true ? 1 : 0;
     return;
   }
   const servers = [];
@@ -958,7 +977,12 @@ async function runAcceptance() {
     await writeReport();
   }
   console.log(JSON.stringify({ report: output, policy: report.policy, model_counts: report.model_sweep.reduce((counts, item) => ({ ...counts, [item.classification]: (counts[item.classification] || 0) + 1 }), {}) }, null, 2));
-  if (report.policy.release_blocking) process.exitCode = 1;
+  // An incomplete run reports inconclusive, never fail+blocking, so the
+  // verdict cannot read as a product failure — but the runner still exits
+  // non-zero, so the deterministic CI job (which has no separate policy
+  // step) and an enforcing dispatch cannot go green on a run that
+  // produced no verdict.
+  if (report.policy.release_blocking || !report.execution.completed) process.exitCode = 1;
 }
 
 await runAcceptance();

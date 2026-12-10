@@ -50,6 +50,21 @@ Release artifacts, image digests and published notes remain on the
   instead of marking the check inconclusive when the served model
   differs from the requested one (#30). No operator action; the gateway
   itself is unchanged.
+- An incomplete live-acceptance run is now inconclusive instead of a
+  release-blocking failure: when the runner dies part-way (for example
+  a Playground timeout) the policy verdict is `inconclusive` with
+  `release_blocking: false`, however green or red the evidence collected
+  so far looks. The runner still exits non-zero on an incomplete run, so
+  no gate goes green on a run that produced no verdict. No operator
+  action; the gateway itself is unchanged.
+- Every Claude lane in a live-acceptance report now records how it
+  ended — a gateway refusal with the gateway's error text, a harness
+  timeout kill with the timeout that fired, or a plain success —
+  instead of leaving only an exit code behind. A lane killed by the
+  harness 120s invoke timeout is recorded as `harness_timeout` with
+  exit code 143; the same exit code from anything else is recorded as
+  `terminated_by_signal`. No operator action; the gateway itself is
+  unchanged.
 
 ### Dependencies
 
