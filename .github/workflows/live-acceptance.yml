@@ -87,7 +87,13 @@ jobs:
   live:
     needs: dispatch
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 60 minutes, not 45: the verify probe now publishes slow reasoning
+    # models, so a run whose cohort is one of them is legitimately slow
+    # — verification run 48527198716 spent 5 minutes on automation,
+    # 13 on the sweep, 14 on the API stage and 2.5 on the Playground
+    # before the old 45-minute budget killed it mid-Claude with no
+    # report. The budget must fit a full slow run, not just a fast one.
+    timeout-minutes: 60
     concurrency:
       group: ${{ needs.dispatch.outputs.group }}
       cancel-in-progress: ${{ needs.dispatch.outputs.manual == 'true' }}

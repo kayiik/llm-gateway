@@ -765,7 +765,7 @@ async function testClaude(identity, healthy, plans) {
   // and the lane budget must clear the gateway's own 120-second
   // data-plane timeout. Lanes run sequentially, nine of them (exact-hi,
   // four four-turn, three routes, read-tool), so nine lanes at 180
-  // seconds is 27 minutes worst case inside the workflow's 45-minute
+  // seconds is 27 minutes worst case inside the workflow's 60-minute
   // job budget; lanes that pass take seconds, so the budget is only
   // spent by a run that is already inconclusive.
   const claudeInvokeTimeoutMs = 180_000;

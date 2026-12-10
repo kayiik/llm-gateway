@@ -733,16 +733,21 @@ test("claude lanes record how they ended in the report", async () => {
 
 test("nine sequential claude lanes at the lane timeout fit the job budget", async () => {
   const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../.github/workflows/live-acceptance.yml", import.meta.url), "utf8");
+  // The dispatch job gets 5 minutes; the live job gets the rest. The lane
+  // budget is judged against the live job, not the smaller number.
+  const jobMinutes = Math.max(...[...workflow.matchAll(/timeout-minutes: (\d+)/g)].map((match) => Number(match[1])));
+  assert.equal(jobMinutes, 60);
   const value = Number(source.match(/const claudeInvokeTimeoutMs = ([\d_]+);/)[1].replaceAll("_", ""));
   assert.equal(value, 180_000);
   // Battle test 3 lost 11 lanes to a 120-second kill while the gateway
   // was healthy, so the budget must clear the gateway's own 120-second
   // data-plane timeout — and nine sequential lanes at the new budget
   // (exact-hi, four four-turn, three routes, read-tool) must still fit
-  // the workflow's 45-minute job with room for the rest of the run.
+  // the workflow's live-job budget with room for the rest of the run.
   assert.ok(value > gatewayProviderTimeoutSeconds(180_000) * 1000, "lane budget must clear the gateway timeout");
   assert.equal(9 * value, 27 * 60 * 1000);
-  assert.ok(9 * value < 45 * 60 * 1000, "nine lanes worst case must fit the 45-minute job");
+  assert.ok(9 * value < jobMinutes * 60 * 1000, "nine lanes worst case must fit the live-job budget");
 });
 
 test("the playground wait clears the gateway timeout and retries once, briefly", async () => {
