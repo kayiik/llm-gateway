@@ -150,6 +150,65 @@ func TestAnonymousInvokerProbesKeylessProfilesWithTheCoreClient(t *testing.T) {
 	}
 }
 
+// A slow reasoning model must verify: the probe budget is 120 seconds, the
+// gateway's data-plane timeout, so a model that answers after the old
+// 30-second client gave up is published instead of silently dropped
+// (battle test 3, F-1: Kilo's nano reasoning model answers a trivial probe
+// in ~70 seconds). A hung upstream still fails — the probe gives up after
+// its budget, not never.
+func TestAnonymousInvokerProbesSlowModelsWithinTheProbeBudget(t *testing.T) {
+	if anonymousProbeTimeout != 120*time.Second {
+		t.Fatalf("anonymousProbeTimeout=%v, want 120s", anonymousProbeTimeout)
+	}
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Past the old 30-second probe budget, inside the new one.
+		time.Sleep(32 * time.Second)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer slow.Close()
+	profile := AnonymousProviderProfile{
+		RegistryID: "kilo_code", ProviderID: "slow-fixture", RuntimeType: "openai_compatible", BaseURL: slow.URL,
+	}
+	invoker := NewRuntime().AnonymousInvoker([]AnonymousProviderProfile{profile})
+	caller := core.Caller{Kind: core.CallerAnonymous}
+	started := time.Now()
+	response, err := invoker.Invoke(context.Background(), caller, "slow-fixture", anonymousProbeRequest("slow-model"))
+	if err != nil || time.Since(started) < 30*time.Second {
+		t.Fatalf("slow model did not verify: response=%s err=%v elapsed=%v", response.Body, err, time.Since(started))
+	}
+}
+
+func TestAnonymousInvokerProbeOfAHungUpstreamStillFails(t *testing.T) {
+	old := anonymousProbeTimeout
+	anonymousProbeTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { anonymousProbeTimeout = old })
+	done := make(chan struct{})
+	hung := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Never answer: the probe must give up after its budget. The
+		// handler waits for the test to end rather than a fixed sleep, so
+		// closing the server does not wait the sleep out.
+		select {
+		case <-r.Context().Done():
+		case <-done:
+		}
+	}))
+	t.Cleanup(func() { close(done); hung.Close() })
+	profile := AnonymousProviderProfile{
+		RegistryID: "kilo_code", ProviderID: "hung-fixture", RuntimeType: "openai_compatible", BaseURL: hung.URL,
+	}
+	invoker := NewRuntime().AnonymousInvoker([]AnonymousProviderProfile{profile})
+	caller := core.Caller{Kind: core.CallerAnonymous}
+	started := time.Now()
+	_, err := invoker.Invoke(context.Background(), caller, "hung-fixture", anonymousProbeRequest("hung-model"))
+	elapsed := time.Since(started)
+	if err == nil {
+		t.Fatal("a hung upstream verified")
+	}
+	if elapsed > 10*time.Second {
+		t.Fatalf("a hung upstream took %v to fail", elapsed)
+	}
+}
+
 // Pollinations is probed through its instance's provider, whose transport
 // serves its /v1/chat/completions, and a refusal keeps its status.
 func TestAnonymousInvokerProbesPollinationsThroughItsProvider(t *testing.T) {

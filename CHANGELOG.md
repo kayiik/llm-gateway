@@ -55,16 +55,40 @@ Release artifacts, image digests and published notes remain on the
   a Playground timeout) the policy verdict is `inconclusive` with
   `release_blocking: false`, however green or red the evidence collected
   so far looks. The runner still exits non-zero on an incomplete run, so
-  no gate goes green on a run that produced no verdict. No operator
+  no gate goes green on a run that produced no verdict (#34). No operator
   action; the gateway itself is unchanged.
 - Every Claude lane in a live-acceptance report now records how it
   ended — a gateway refusal with the gateway's error text, a harness
   timeout kill with the timeout that fired, or a plain success —
-  instead of leaving only an exit code behind. A lane killed by the
-  harness 120s invoke timeout is recorded as `harness_timeout` with
+  instead of leaving only an exit code behind (#34). A lane killed by the
+  harness 180s invoke timeout is recorded as `harness_timeout` with
   exit code 143; the same exit code from anything else is recorded as
   `terminated_by_signal`. No operator action; the gateway itself is
   unchanged.
+
+- The anonymous-provider verify probe now waits up to 120 seconds per
+  model instead of 30, so slow reasoning models that answer inside the
+  gateway's data-plane timeout are verified and published instead of
+  silently dropped: Kilo's nano reasoning model takes ~70 seconds to
+  answer a trivial probe and was unpublished although it works. A
+  provider that never answers still fails verification after the
+  budget, and unverified models stay unpublished. The live-acceptance
+  automation wait is 20 minutes instead of 10, because sequential
+  probes at the new budget can take ~15 minutes for a full check.
+- A Playground failure in live acceptance no longer kills the run: one
+  target that fails — for example a browser wait that times out — is
+  recorded as failed and the run continues to the Claude and restart
+  evidence, and a failure of the stage itself is recorded the same way.
+  The Playground answer wait is 180 seconds with one short retry,
+  clearing the gateway's 120-second data-plane timeout; the old
+  70-second wait timed out on slow reasoning models the gateway would
+  still have answered. No operator action; the gateway itself is
+  unchanged.
+- The Claude lane timeout in live acceptance is 180 seconds instead of
+  120: lanes were killed while the gateway was healthy, because a slow
+  reasoning model plus CLI startup needs more than 120 seconds. Lanes
+  still record how they ended, with the timeout that fired. No operator
+  action; the gateway itself is unchanged.
 
 ### Dependencies
 
@@ -80,6 +104,12 @@ Release artifacts, image digests and published notes remain on the
   user_tier`; and `tool_calls` is no longer sent as `null` on text-only
   assistant messages, so multi-turn `/v1/messages` sessions no longer
   fail on Beam with `param=messages.2.tool_calls`.
+- `llm-translate` 0.0.9 → 0.0.10 (#35): the response assessment now
+  knows Chat `reasoning_details` as opaque provider metadata, so
+  `POST /v1/messages` via Kilo's `meta/muse-ember-1.1:free` — which
+  returns encrypted opaque blobs on ordinary replies — is no longer
+  refused with `translation would lose
+  choices.0.message.reasoning_details.N.data`.
 
 ### Added
 
