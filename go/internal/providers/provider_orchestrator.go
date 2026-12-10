@@ -96,7 +96,7 @@ type anonymousProbe func(ctx context.Context, caller core.Caller, instance, mode
 // probe that hangs still fails, just after this budget instead of 30
 // seconds; the automation probes models sequentially, so this budget also
 // bounds the automation's total run (see the live-acceptance wait).
-var anonymousProbeTimeout = 120 * time.Second
+const anonymousProbeTimeout = 120 * time.Second
 
 // keylessProbe probes with llmgw-core's keyless OpenAI-compatible client,
 // which posts to baseURL's /chat/completions without a credential, a retry or

@@ -179,9 +179,9 @@ func TestAnonymousInvokerProbesSlowModelsWithinTheProbeBudget(t *testing.T) {
 }
 
 func TestAnonymousInvokerProbeOfAHungUpstreamStillFails(t *testing.T) {
-	old := anonymousProbeTimeout
-	anonymousProbeTimeout = 150 * time.Millisecond
-	t.Cleanup(func() { anonymousProbeTimeout = old })
+	// No override of the probe budget: the probe honors its caller's
+	// context, so a hung upstream is failed here by a short context
+	// timeout, as a caller that will not wait the full budget would.
 	done := make(chan struct{})
 	hung := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Never answer: the probe must give up after its budget. The
@@ -198,8 +198,10 @@ func TestAnonymousInvokerProbeOfAHungUpstreamStillFails(t *testing.T) {
 	}
 	invoker := NewRuntime().AnonymousInvoker([]AnonymousProviderProfile{profile})
 	caller := core.Caller{Kind: core.CallerAnonymous}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
 	started := time.Now()
-	_, err := invoker.Invoke(context.Background(), caller, "hung-fixture", anonymousProbeRequest("hung-model"))
+	_, err := invoker.Invoke(ctx, caller, "hung-fixture", anonymousProbeRequest("hung-model"))
 	elapsed := time.Since(started)
 	if err == nil {
 		t.Fatal("a hung upstream verified")
