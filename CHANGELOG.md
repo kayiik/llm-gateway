@@ -12,6 +12,12 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+### Added
+
+- Nothing yet.
+
+## [0.0.12] - 2026-12-10
+
 ### Changed
 
 - Static administrator keys are refused on `/v1/*` by default
@@ -143,6 +149,15 @@ Release artifacts, image digests and published notes remain on the
   refused with `translation would lose
   choices.0.message.reasoning_details.N.data`.
 
+### Operator action for 0.0.12
+
+- Operators whose clients still use the static administrator key on
+  `/v1` must give those clients gateway-issued project keys, or set
+  `LLMGW_ADMIN_KEYS_ON_DATA_PLANE=true` until they do.
+- Callers that start more than 120 data-plane requests per minute need
+  a higher `LLMGW_RATE_LIMIT_PER_MINUTE`, or `0` to turn the limit off.
+- No state or key migration; state and keys carry over.
+
 ### Added
 
 - Nothing yet.
@@ -237,7 +252,8 @@ release dates and the
 than version numbers. See
 [Compatibility and upgrading](docs/UPGRADING.md#moving-an-existing-installation).
 
-[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.11...HEAD
+[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.12...HEAD
+[0.0.12]: https://github.com/kayiik/llm-gateway/compare/v0.0.11...v0.0.12
 [0.0.11]: https://github.com/kayiik/llm-gateway/compare/v0.0.10...v0.0.11
 [0.0.10]: https://github.com/kayiik/llm-gateway/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/kayiik/llm-gateway/compare/v0.0.8...v0.0.9
