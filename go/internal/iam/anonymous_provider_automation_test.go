@@ -92,3 +92,35 @@ func TestAnonymousProviderDailyClaimSurvivesRestart(t *testing.T) {
 		t.Fatalf("due claim=%v err=%v state=%s", claimed, err, config.StateDir())
 	}
 }
+
+func TestInterruptedCheckClaimRelease(t *testing.T) {
+	setupAnonymousProviderAutomationTest(t)
+	now := time.Unix(1_800_000_000, 0)
+	claimed, err := ClaimAnonymousProviderCheck("kilo-code", now, 24*time.Hour)
+	if err != nil || !claimed {
+		t.Fatalf("first claim=%v err=%v", claimed, err)
+	}
+	if err := MarkAnonymousProviderCheckInProgress("kilo-code", 3); err != nil {
+		t.Fatal(err)
+	}
+	if interrupted, err := AnonymousProviderCheckInProgress("kilo-code"); err != nil || !interrupted {
+		t.Fatalf("in-progress=%v err=%v", interrupted, err)
+	}
+	// The day is consumed while the check is in progress or completed.
+	if claimed, err := ClaimAnonymousProviderCheck("kilo-code", now.Add(time.Hour), 24*time.Hour); err != nil || claimed {
+		t.Fatalf("early claim=%v err=%v", claimed, err)
+	}
+	// Only an interrupted check releases its claim.
+	if err := ReleaseAnonymousProviderCheck("kilo-code"); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, err := ClaimAnonymousProviderCheck("kilo-code", now.Add(time.Hour), 24*time.Hour); err != nil || !claimed {
+		t.Fatalf("claim after release=%v err=%v", claimed, err)
+	}
+	if err := ClearAnonymousProviderCheckInProgress("kilo-code"); err != nil {
+		t.Fatal(err)
+	}
+	if interrupted, err := AnonymousProviderCheckInProgress("kilo-code"); err != nil || interrupted {
+		t.Fatalf("in-progress after clear=%v err=%v", interrupted, err)
+	}
+}

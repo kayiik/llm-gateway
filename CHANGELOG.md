@@ -84,16 +84,36 @@ Release artifacts, image digests and published notes remain on the
   70-second wait timed out on slow reasoning models the gateway would
   still have answered (#38). No operator action; the gateway itself is
   unchanged.
+- Manual live-acceptance requests now need a diagnostic reason, and a new
+  manual request supersedes an overlapping equivalent one still in
+  progress, so two identical live runs can no longer overlap and cancel
+  each other's evidence; scheduled runs and reusable release
+  qualification are unaffected (#36). No operator action; the gateway
+  itself is unchanged.
 - The live-acceptance job timeout is 60 minutes instead of 45: the
   verify probe now publishes slow reasoning models, so a run whose
   cohort is one of them is legitimately slow, and the old budget
   killed a healthy run mid-Claude with no report (#39). No operator
   action; the gateway itself is unchanged.
-- The Claude lane timeout in live acceptance is 180 seconds instead of
-  120: lanes were killed while the gateway was healthy, because a slow
-  reasoning model plus CLI startup needs more than 120 seconds (#38).
+- The Claude lane timeout in live acceptance is 420 seconds instead of
+  180, and the lanes run in two tracks — the four-turn session chain
+  concurrent with the independent lanes — because lanes were still
+  killed while the gateway was healthy: a slow reasoning model takes
+  61–115 seconds a gateway call and one CLI invocation makes more than
+  one sequential call, so a lane legitimately needs 300 seconds or more.
   Lanes still record how they ended, with the timeout that fired. No
   operator action; the gateway itself is unchanged.
+- The live-acceptance API-stage call timeout is 120 seconds instead of
+  90, matching the gateway's own data-plane timeout: the shorter budget
+  aborted calls the gateway would still have answered, which cost
+  route and API evidence on slow reasoning models. No operator action;
+  the gateway itself is unchanged.
+- A check of the anonymous providers that a shutdown or crash interrupts
+  mid-verify no longer stands as a day-long failure: the interrupted
+  check's evidence is discarded, its daily claim is released, and the
+  next process start re-probes the provider instead. A check that
+  completes keeps its claim and its evidence, however it ended, so a
+  genuinely dead model still fails verification and stays unpublished.
 
 ### Dependencies
 

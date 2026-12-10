@@ -37,6 +37,13 @@ const modelTimeout = Math.max(5_000, Number(process.env.LLMGW_ACCEPTANCE_MODEL_T
 // Free reasoning models can spend a small budget on reasoning before they
 // write any content, which would make the answer to "hi" unusable.
 const completionMaxTokens = 2048;
+// The API-stage call timeout. It matches the gateway's own 120-second
+// data-plane timeout: battle test 4 lost route/api counts to the old
+// 90-second budget aborting calls the gateway would still have answered
+// (six gateway-timeout warnings at ~90000 ms against direct 200s), because
+// slow reasoning models legitimately take 61–115 seconds a call. A harness
+// budget shorter than the gateway's cannot measure the gateway.
+const apiStageTimeoutMs = 120_000;
 const baseURL = `http://127.0.0.1:${port}`;
 const runID = `${Date.now()}-${process.pid}`;
 const project = `llmgw-live-${runID}`;
@@ -509,7 +516,7 @@ async function testAPIs(key, plans, healthy) {
     const plan = plans.find((item) => item.name === target.name);
     const validModels = plan ? plan.members.filter((m) => !m.provider.startsWith("fault-")).map((item) => item.model) : [healthy[0].model];
     const targetFinal = plan ? (plan.members.find((m) => !m.provider.startsWith("fault-")) || healthy[0]) : healthy[0];
-    const chatRequest = { method: "POST", key, body: { model: target.name, messages: [{ role: "user", content: "hi" }], max_tokens: completionMaxTokens }, timeout: 90_000 };
+    const chatRequest = { method: "POST", key, body: { model: target.name, messages: [{ role: "user", content: "hi" }], max_tokens: completionMaxTokens }, timeout: apiStageTimeoutMs };
     const chat = await requestWithReplay(`chat:${target.name}`, "/v1/chat/completions", chatRequest, (result) => chatCompletionPassed(result, validModels), validModels[0]);
     const chatBody = chatText(chat.json);
     report.api.push({ surface: "chat", target: target.name, status: chat.status, duration_ms: chat.duration_ms, text: safeExcerpt(chatBody), error: safeExcerpt(errorText(chat)) });
@@ -526,7 +533,7 @@ async function testAPIs(key, plans, healthy) {
       const valid = attempts === target.expectedAttempts && served === expectedServed && JSON.stringify(order) === JSON.stringify(expectedOrder) && (target.expectedAttempts < 2 || event?.attempts?.[0]?.throttled === true);
       check(`trace:${target.name}`, valid ? "passed" : "failed", `attempts=${attempts}, served=${served}, order=${order.join(" -> ")}`, true);
     }
-    const messagesRequest = { method: "POST", key, headers: { "X-LLMGW-Compatibility": "allow" }, body: { model: target.name, messages: [{ role: "user", content: "hi" }], max_tokens: completionMaxTokens }, timeout: 90_000 };
+    const messagesRequest = { method: "POST", key, headers: { "X-LLMGW-Compatibility": "allow" }, body: { model: target.name, messages: [{ role: "user", content: "hi" }], max_tokens: completionMaxTokens }, timeout: apiStageTimeoutMs };
     const messagesAnswered = (result) => result.status === 200 && Boolean(messagesText(result.json)) && validModels.includes(result.json?.model);
     const messages = await requestWithReplay(`messages:${target.name}`, "/v1/messages", messagesRequest, messagesAnswered, validModels[0]);
     const messageBody = messagesText(messages.json);
@@ -759,17 +766,37 @@ async function testClaude(identity, healthy, plans) {
   // The one timeout that can kill a lane. It is a named constant so the
   // timeout recorded on a killed lane is the timeout that actually fired,
   // and the value is not re-typed (and drifted) at the call sites.
-  // 180 seconds: battle test 3 lost 11 lanes to the old 120-second kill
-  // while the gateway was healthy (Messages 4/4 in the same runs) — a
-  // slow reasoning model plus CLI startup needs more than 120 seconds,
-  // and the lane budget must clear the gateway's own 120-second
-  // data-plane timeout. Lanes run sequentially, nine of them (exact-hi,
-  // four four-turn, three routes, read-tool), so nine lanes at 180
-  // seconds is 27 minutes worst case inside the workflow's 60-minute
-  // job budget; lanes that pass take seconds, so the budget is only
-  // spent by a run that is already inconclusive.
-  const claudeInvokeTimeoutMs = 180_000;
-  const invoke = async (name, model, prompt, extra = [], persist = false) => {
+  // 420 seconds: battle tests 3 and 4 lost lanes to 120- and 180-second
+  // kills while the gateway was healthy (Messages 4/4 in the same runs),
+  // so a per-lane number cannot be tuned into working — the design has to
+  // fit what a lane actually does. The reports record no per-lane
+  // durations, only the timeout that fired, so exact failing-lane times
+  // are unmeasurable from them; what is measured is the per-call cost:
+  // slow reasoning models take 61–115 seconds a gateway call (nano Chat
+  // 114.8 s, ember 81.5 s, super-vl 88.8 s), and a lane died at 180 s on
+  // exact-hi, a single-prompt lane, which proves one CLI invocation makes
+  // more than one sequential gateway call plus CLI startup. 420 seconds
+  // is three sequential 120-second gateway calls plus 60 seconds of CLI
+  // startup and overhead. Nine sequential lanes at 420 seconds is 63
+  // minutes, past the 60-minute job budget, so the lanes run in two
+  // tracks instead: the four-turn session chain, which must stay
+  // sequential, concurrent with the five independent lanes — worst case
+  // 4 × 420 seconds = 28 minutes of Claude, leaving room for the rest
+  // of the run inside the job budget.
+  const claudeInvokeTimeoutMs = 420_000;
+  const laneDirsCreated = [];
+  const laneDirs = async (name) => {
+    // Independent lanes run concurrently, so each gets its own config and
+    // workspace: concurrent CLI processes must not share either.
+    const config = resolve(tmpdir(), `llmgw-claude-config-${runID}-${name}`);
+    const workspace = resolve(tmpdir(), `llmgw-claude-${runID}-${name}`);
+    await mkdir(config, { recursive: true });
+    await mkdir(workspace, { recursive: true });
+    await writeFile(resolve(workspace, "fixture.txt"), "llmgw-live-acceptance\n");
+    laneDirsCreated.push(config, workspace);
+    return { config, workspace };
+  };
+  const invoke = async (name, model, prompt, extra = [], persist = false, dirs = { config: claudeConfig, workspace: claudeWorkspace }) => {
     try {
       const persistence = persist ? [] : ["--no-session-persistence"];
       const settings = {
@@ -779,46 +806,78 @@ async function testClaude(identity, healthy, plans) {
         autoCompactEnabled: false,
         env: { DISABLE_PROMPT_CACHING: "1", CLAUDE_CODE_DISABLE_THINKING: "1" },
       };
-      const { stdout, stderr } = await commandWithInput(claudeCommand, ["-p", "--bare", "--settings", JSON.stringify(settings), "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-chrome", "--model", "claude-sonnet-4-6", ...persistence, "--permission-prompts", "none", ...extra], prompt, { cwd: claudeWorkspace, env, timeout: claudeInvokeTimeoutMs });
+      const laneEnv = { ...env, CLAUDE_CONFIG_DIR: dirs.config };
+      const { stdout, stderr } = await commandWithInput(claudeCommand, ["-p", "--bare", "--settings", JSON.stringify(settings), "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--disable-slash-commands", "--no-chrome", "--model", "claude-sonnet-4-6", ...persistence, "--permission-prompts", "none", ...extra], prompt, { cwd: dirs.workspace, env: laneEnv, timeout: claudeInvokeTimeoutMs });
       const text = stdout.trim();
       // Every lane records how it ended — a gateway refusal with the
       // gateway's error text, a harness timeout kill with the timeout
       // that fired, or a plain success — so the report can attribute a
       // failed lane instead of leaving only an exit code behind.
       const end = classifyClaudeLaneEnd({ code: 0, signal: null, stderr, stdout, text, timeoutMs: claudeInvokeTimeoutMs });
-      report.claude.push({ name, model, status: text ? "passed" : "failed", text: safeExcerpt(text), warning: safeExcerpt(stderr), termination: end.termination, exit_code: end.exit_code, signal: end.signal, timeout_ms: end.timeout_ms, gateway_error: end.gateway_error });
-      return { passed: Boolean(text), text, stderr, termination: end.termination };
+      const entry = { name, model, status: text ? "passed" : "failed", text: safeExcerpt(text), warning: safeExcerpt(stderr), termination: end.termination, exit_code: end.exit_code, signal: end.signal, timeout_ms: end.timeout_ms, gateway_error: end.gateway_error };
+      return { passed: Boolean(text), text, stderr, termination: end.termination, entry };
     } catch (error) {
       const detail = [error.stderr, error.stdout, error.message].filter(Boolean).join("\n");
       const end = classifyClaudeLaneEnd({ timedOut: error.timedOut === true, code: error.code ?? null, signal: error.signal ?? null, stderr: error.stderr || "", stdout: error.stdout || "", text: "", timeoutMs: claudeInvokeTimeoutMs });
-      report.claude.push({ name, model, status: "failed", error: diagnosticExcerpt(detail), termination: end.termination, exit_code: end.exit_code, signal: end.signal, timeout_ms: end.timeout_ms, gateway_error: end.gateway_error });
-      return { passed: false, text: "", stderr: detail, termination: end.termination };
+      const entry = { name, model, status: "failed", error: diagnosticExcerpt(detail), termination: end.termination, exit_code: end.exit_code, signal: end.signal, timeout_ms: end.timeout_ms, gateway_error: end.gateway_error };
+      return { passed: false, text: "", stderr: detail, termination: end.termination, entry };
     }
   };
-  const required = [];
-  required.push(["exact-hi", await invoke("exact-hi", target, "Say hi in one short sentence.", ["--tools="])]);
-  const sessionID = randomUUID();
-  const memoryA = `alpha-${randomBytes(4).toString("hex")}`;
-  const memoryB = `beta-${randomBytes(4).toString("hex")}`;
-  const turns = [
-    `Remember this token for our conversation: ${memoryA}. Acknowledge briefly.`,
-    "Return the token I asked you to remember.",
-    `Also remember this second token: ${memoryB}. Acknowledge briefly.`,
-    "Return both remembered tokens, separated by one space.",
+  // Two tracks, run concurrently: the four-turn session chain, which must
+  // stay sequential because each turn resumes the previous session, and
+  // the independent lanes (exact-hi, the route plans, read-tool), which
+  // have no session between them. Each track pushes its own lane entries;
+  // the report is re-sorted into canonical lane order afterwards, so a
+  // run's report reads the same however the tracks interleaved.
+  const chainPromise = (async () => {
+    const chainRequired = [];
+    const sessionID = randomUUID();
+    const memoryA = `alpha-${randomBytes(4).toString("hex")}`;
+    const memoryB = `beta-${randomBytes(4).toString("hex")}`;
+    const turns = [
+      `Remember this token for our conversation: ${memoryA}. Acknowledge briefly.`,
+      "Return the token I asked you to remember.",
+      `Also remember this second token: ${memoryB}. Acknowledge briefly.`,
+      "Return both remembered tokens, separated by one space.",
+    ];
+    for (let index = 0; index < turns.length; index++) {
+      const resume = index === 0 ? ["--session-id", sessionID] : ["--resume", sessionID];
+      const result = await invoke(`four-turn-${index + 1}`, target, turns[index], ["--tools=", ...resume], true);
+      report.claude.push(result.entry);
+      if (index === 1) result.passed = result.passed && result.text.includes(memoryA);
+      if (index === 3) result.passed = result.passed && result.text.includes(memoryA) && result.text.includes(memoryB);
+      result.entry.status = result.passed ? "passed" : "failed";
+      chainRequired.push([`four-turn-${index + 1}`, result]);
+    }
+    return chainRequired;
+  })();
+  const independentPromise = (async () => {
+    const lanes = [
+      ["exact-hi", target, "Say hi in one short sentence.", ["--tools="]],
+      ...plans.map((plan) => [plan.name, plan.name, "Reply with exactly: ok", ["--tools="]]),
+    ];
+    const results = await Promise.all(lanes.map(async ([name, model, prompt, extra]) => {
+      const dirs = await laneDirs(name);
+      return [name, await invoke(name, model, prompt, extra, false, dirs)];
+    }));
+    const readDirs = await laneDirs("read-tool");
+    const toolResult = await invoke("read-tool", plans.at(-1).name, `Use Read on ${resolve(readDirs.workspace, "fixture.txt")} and return its first line exactly.`, ["--tools=Read", "--allowedTools=Read", "--permission-mode", "dontAsk"], false, readDirs);
+    toolResult.passed = toolResult.passed && toolResult.text.includes("llmgw-live-acceptance");
+    toolResult.entry.status = toolResult.passed ? "passed" : "failed";
+    for (const [, result] of results) report.claude.push(result.entry);
+    report.claude.push(toolResult.entry);
+    return [...results, ["read-tool", toolResult]];
+  })();
+  const [chainRequired, independentRequired] = await Promise.all([chainPromise, independentPromise]);
+  const byLane = new Map([...independentRequired, ...chainRequired]);
+  const required = [
+    ["exact-hi", byLane.get("exact-hi")],
+    ...chainRequired,
+    ...plans.map((plan) => [plan.name, byLane.get(plan.name)]),
+    ["read-tool", byLane.get("read-tool")],
   ];
-  for (let index = 0; index < turns.length; index++) {
-    const resume = index === 0 ? ["--session-id", sessionID] : ["--resume", sessionID];
-    const result = await invoke(`four-turn-${index + 1}`, target, turns[index], ["--tools=", ...resume], true);
-    if (index === 1) result.passed = result.passed && result.text.includes(memoryA);
-    if (index === 3) result.passed = result.passed && result.text.includes(memoryA) && result.text.includes(memoryB);
-    report.claude.at(-1).status = result.passed ? "passed" : "failed";
-    required.push([`four-turn-${index + 1}`, result]);
-  }
-  for (const plan of plans) required.push([plan.name, await invoke(plan.name, plan.name, "Reply with exactly: ok", ["--tools="])]);
-  const toolResult = await invoke("read-tool", plans.at(-1).name, `Use Read on ${resolve(claudeWorkspace, "fixture.txt")} and return its first line exactly.`, ["--tools=Read", "--allowedTools=Read", "--permission-mode", "dontAsk"]);
-  toolResult.passed = toolResult.passed && toolResult.text.includes("llmgw-live-acceptance");
-  report.claude.at(-1).status = toolResult.passed ? "passed" : "failed";
-  required.push(["read-tool", toolResult]);
+  const laneOrder = new Map(required.map(([name], index) => [name, index]));
+  report.claude.sort((a, b) => laneOrder.get(a.name) - laneOrder.get(b.name));
   const passed = required.filter(([, result]) => result.passed).length;
   for (const [name, result] of required) {
     if (result.passed) check(`claude:${name}`, "passed", result.text, false);
@@ -841,6 +900,7 @@ async function testClaude(identity, healthy, plans) {
   check("claude-evidence", capabilityPasses === 4 ? "passed" : "inconclusive", `${capabilityPasses}/4 Claude capabilities and ${passed}/${required.length} individual lane(s) passed`, true);
   await rm(claudeConfig, { recursive: true, force: true });
   await rm(claudeWorkspace, { recursive: true, force: true });
+  for (const dir of laneDirsCreated) await rm(dir, { recursive: true, force: true });
 }
 
 async function setupDocker() {
@@ -923,7 +983,7 @@ async function restartAndCheck(identity, healthy, plans) {
   if (!passed) return;
   let restartPasses = 0;
   for (const target of [`${healthy[0].provider}/${healthy[0].model}`, plans.at(-1).name]) {
-    const requestOptions = { method: "POST", key: identity.token, body: { model: target, messages: [{ role: "user", content: "hi" }], max_tokens: completionMaxTokens }, timeout: 90_000 };
+    const requestOptions = { method: "POST", key: identity.token, body: { model: target, messages: [{ role: "user", content: "hi" }], max_tokens: completionMaxTokens }, timeout: apiStageTimeoutMs };
     const result = await requestWithReplay(`restart-chat:${target}`, "/v1/chat/completions", requestOptions, (answer) => chatCompletionPassed(answer, healthy[0].model), healthy[0].model);
     // The exact model-name check cannot tell a faithful router relay from
     // a regression: Kilo's router substitutes a model, so a served answer

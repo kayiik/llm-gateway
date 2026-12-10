@@ -176,8 +176,13 @@ func requestAnonymousProviderAutomation() {
 
 // StartAnonymousProviderAutomation runs the automation at once, then hourly
 // and when a setting change requests it, against runtime until the returned
-// stop runs.
+// stop runs. Before the first run it recovers checks a previous process left
+// interrupted: their daily claim is released and their evidence invalidated,
+// so the automation re-probes them instead of standing on a failure the
+// shutdown, not the upstream, produced. A check that completed keeps its
+// claim and its evidence, however it ended.
 func StartAnonymousProviderAutomation(parent context.Context, runtime *providers.Runtime) func() {
+	recoverInterruptedAnonymousProviderChecks(providers.AnonymousProviderProfiles())
 	orchestrator, err := newAnonymousOrchestrator(runtime, providers.AnonymousProviderProfiles())
 	if err != nil {
 		// The registry vets its anonymous profiles as it loads, so this does
@@ -185,6 +190,37 @@ func StartAnonymousProviderAutomation(parent context.Context, runtime *providers
 		return func() {}
 	}
 	return orchestrator.Start(parent, time.Hour, anonymousAutomationWake)
+}
+
+// recoverInterruptedAnonymousProviderChecks releases the daily claim and
+// invalidates the evidence of every provider whose check started and never
+// completed. The in-progress mark is set when a check takes its evidence
+// generation and cleared when the check's result is recorded, so only a
+// shutdown, crash, or kill leaves it behind. Invalidation advances the
+// evidence generation, which also discards the partial evidence the
+// interrupted check already reconciled — models it marked unverified before
+// any probe answered — instead of leaving them unpublished until the next
+// daily check. A provider with no mark is untouched.
+func recoverInterruptedAnonymousProviderChecks(profiles []providers.AnonymousProviderProfile) {
+	for _, profile := range profiles {
+		interrupted, err := iam.AnonymousProviderCheckInProgress(profile.ProviderID)
+		if err != nil || !interrupted {
+			continue
+		}
+		if err := iam.ReleaseAnonymousProviderCheck(profile.ProviderID); err != nil {
+			log.Printf("anonymous provider automation: release interrupted check of %s: %v", profile.ProviderID, err)
+			continue
+		}
+		if err := iam.InvalidateProviderChecks(profile.ProviderID); err != nil {
+			log.Printf("anonymous provider automation: invalidate interrupted check of %s: %v", profile.ProviderID, err)
+			continue
+		}
+		if err := iam.ClearAnonymousProviderCheckInProgress(profile.ProviderID); err != nil {
+			log.Printf("anonymous provider automation: clear interrupted check of %s: %v", profile.ProviderID, err)
+			continue
+		}
+		log.Printf("anonymous provider automation: discarded interrupted check of %s; it will be re-probed", profile.ProviderID)
+	}
 }
 
 // newAnonymousOrchestrator returns llmgw-core's anonymous orchestrator for
@@ -262,11 +298,17 @@ func (a *anonymousAutomation) Claim(_ context.Context, providerID string, at tim
 }
 
 // Generation reads the provider's evidence generation, the fence that a later
-// invalidation advances while the check is in flight.
+// invalidation advances while the check is in flight. It also marks the check
+// in progress under that generation: the mark is cleared when the check's
+// result is recorded, so a shutdown or crash mid-check leaves the mark for
+// the next process to recover from.
 func (a *anonymousAutomation) Generation(_ context.Context, providerID string) (int64, error) {
 	generation, err := iam.ProviderCheckGeneration(providerID, "")
 	if err != nil {
 		return 0, err
+	}
+	if err := iam.MarkAnonymousProviderCheckInProgress(providerID, generation); err != nil {
+		log.Printf("anonymous provider automation: mark check of %s in progress: %v", providerID, err)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -302,8 +344,15 @@ func (a *anonymousAutomation) Discover(ctx context.Context, caller core.Caller, 
 }
 
 // Record keeps a check's evidence. It never fails the check: the automation
-// has always recorded on a best-effort basis.
+// has always recorded on a best-effort basis. Recording also clears the
+// check's in-progress mark: the orchestrator only calls Record for a check
+// whose context is still alive, so a recorded check completed and keeps its
+// daily claim, while an interrupted one — whose context ended first — never
+// reaches Record and leaves the mark for recovery.
 func (a *anonymousAutomation) Record(_ context.Context, providerID string, generation int64, result anonymous.Result) error {
+	if err := iam.ClearAnonymousProviderCheckInProgress(providerID); err != nil {
+		log.Printf("anonymous provider automation: clear completed check of %s: %v", providerID, err)
+	}
 	recordOrchestratorChecks(providerID, generation, result.Connect)
 	return nil
 }
