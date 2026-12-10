@@ -87,8 +87,8 @@ Release artifacts, image digests and published notes remain on the
 - The live-acceptance job timeout is 60 minutes instead of 45: the
   verify probe now publishes slow reasoning models, so a run whose
   cohort is one of them is legitimately slow, and the old budget
-  killed a healthy run mid-Claude with no report. No operator action;
-  the gateway itself is unchanged.
+  killed a healthy run mid-Claude with no report (#39). No operator
+  action; the gateway itself is unchanged.
 - The Claude lane timeout in live acceptance is 180 seconds instead of
   120: lanes were killed while the gateway was healthy, because a slow
   reasoning model plus CLI startup needs more than 120 seconds (#38).
