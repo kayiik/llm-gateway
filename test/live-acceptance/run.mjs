@@ -422,7 +422,13 @@ async function directProviderProbe(provider, model) {
 }
 
 async function waitAnonymousProviderAutomation() {
-  for (let attempt = 0; attempt < 120; attempt++) {
+  // Twenty minutes, not ten: the verify probe budget is 120 seconds and
+  // probes run sequentially, so one full check can take ~15 minutes —
+  // Kilo's slow reasoning models at ~70 seconds each, plus a provider
+  // whose models all hang (llm7: three models at the full budget). The
+  // wait returns as soon as the automation completes; the cap only
+  // bounds a stuck one.
+  for (let attempt = 0; attempt < 240; attempt++) {
     const state = await request("/admin/api/state", { timeout: 15_000 });
     const configured = state.json?.providers || [];
     const statuses = state.json?.provider_statuses || [];
@@ -466,7 +472,7 @@ async function waitAnonymousProviderAutomation() {
     }
     await new Promise((done) => setTimeout(done, 5_000));
   }
-  throw new Error("anonymous provider automation did not complete within 10 minutes");
+  throw new Error("anonymous provider automation did not complete within 20 minutes");
 }
 
 async function createIdentityAndKey() {
@@ -578,11 +584,27 @@ async function recordLiveCheck(name, passed, result, finalModel) {
 async function testPlayground(identity, healthy, plans) {
   let chromium;
   try { ({ chromium } = await loadPlaywright()); }
-  catch (error) { check("playwright", "failed", error.message, true); return; }
+  catch (error) {
+    check("playwright", "failed", error.message, true);
+    check("playground-evidence", "inconclusive", "playground stage produced no evidence", true);
+    return;
+  }
   const browser = await chromium.launch({ headless: true, ...(process.env.LLMGW_BROWSER_CHANNEL ? { channel: process.env.LLMGW_BROWSER_CHANNEL } : {}) });
   let passes = 0;
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    // The waits that can kill a target. A Playground answer comes back
+    // through the gateway, whose own data-plane timeout in this harness
+    // is 120 seconds, so a wait shorter than that times out on slow
+    // reasoning models the gateway would still have answered — battle
+    // test 3 lost five runs to a 70-second wait. 180 seconds clears the
+    // gateway's budget with margin. A target that still has no answer
+    // gets one more short wait for the same in-flight response (no
+    // re-send: a second send could render a second assistant turn and
+    // fail the turn count). The retry is short on purpose: six targets
+    // at two full waits would burn the run's 45-minute job budget.
+    const playgroundResponseTimeoutMs = 180_000;
+    const playgroundResponseRetryTimeoutMs = 60_000;
     const targets = [
       ...healthy.map((item) => ({ target: `${item.provider}/${item.model}`, members: [item], minimumAttempts: 1 })),
       ...plans.map((item) => ({ target: item.name, members: item.members, minimumAttempts: item.expectedAttempts })),
@@ -590,85 +612,116 @@ async function testPlayground(identity, healthy, plans) {
     for (const [index, targetCase] of targets.entries()) {
       const { target, members, minimumAttempts } = targetCase;
       const page = await context.newPage();
-      const catalogResponse = page.waitForResponse((candidate) => {
-        if (candidate.request().method() !== "GET") return false;
-        const url = new URL(candidate.url());
-        return url.pathname.endsWith("/admin/api/models") &&
-          url.searchParams.get("principal_id") === identity.principalID &&
-          url.searchParams.get("project_id") === identity.projectID;
-      }, { timeout: 30_000 });
-      await page.goto(`${baseURL}/console#/playground`, { waitUntil: "domcontentloaded" });
-      await page.waitForFunction(() => document.querySelector(".playground-page") || document.querySelector('input[type="password"]'), null, { timeout: 15_000 });
-      const password = page.locator('input[type="password"]');
-      if (await password.isVisible().catch(() => false)) {
-        await password.fill(adminKey);
-        await page.getByRole("button", { name: /sign in/i }).click();
-      }
-      await page.waitForSelector(".playground-page", { timeout: 15_000 });
-      await page.waitForFunction(
-        ({ principalID, projectID }) => {
-          const selects = [...document.querySelectorAll(".playground-settings__scope select")];
-          return selects.some((select) => select.value === principalID) && selects.some((select) => select.value === projectID);
-        },
-        { principalID: identity.principalID, projectID: identity.projectID },
-        { timeout: 15_000 },
-      );
-      const catalog = await catalogResponse;
-      if (!catalog.ok()) throw new Error(`Playground catalog returned HTTP ${catalog.status()}`);
-      const catalogPayload = await catalog.json().catch(() => null);
-      const combo = page.locator(".model-combo input");
-      await combo.focus();
-      await combo.fill(target);
-      const option = page.locator('.model-combo [role="option"]', { hasText: target }).first();
       try {
-        await option.waitFor({ state: "visible", timeout: 10_000 });
-      } catch (error) {
-        const row = (catalogPayload?.data || []).find((item) => item?.id === target);
-        const catalogIDs = (catalogPayload?.data || []).map((item) => item?.id).filter(Boolean);
-        const rendered = await page.locator('.model-combo [role="option"] strong').allTextContents();
-        throw new Error(`Playground did not offer ${target}; catalog_row=${JSON.stringify(row || null)} catalog_ids=${JSON.stringify(catalogIDs.slice(0, 40))} input=${JSON.stringify(await combo.inputValue().catch(() => ""))} rendered=${JSON.stringify(rendered.slice(0, 20))}; ${error.message}`);
-      }
-      await option.dispatchEvent("mousedown");
-      await page.waitForFunction((value) => document.querySelector(".model-combo input")?.value === value, target, { timeout: 10_000 });
-      const composer = page.locator('.chat-composer textarea[placeholder^="Send a message"]');
-      await composer.fill("hi");
-      const [response] = await Promise.all([
-        page.waitForResponse((candidate) => candidate.request().method() === "POST" && candidate.url().endsWith("/admin/api/playground/v1/chat/completions"), { timeout: 70_000 }),
-        page.getByRole("button", { name: /^Send$/ }).click(),
-      ]);
-      // The Playground streams its answer by default: the payload is then the
-      // data of the stream's done event.
-      const payload = playgroundPayload(response.headers()["content-type"], await response.text().catch(() => ""));
-      await page.waitForFunction(() => document.querySelectorAll(".chat-turn--assistant").length === 1 || document.querySelector(".state-panel--error"), null, { timeout: 10_000 });
-      const routed = await page.locator(".playground-outcome").innerText();
-      const assistantText = await page.locator(".chat-turn--assistant:not(.chat-turn--pending) p").textContent().catch(() => "");
-      const passed = response.status() === 200 && Boolean(assistantText?.trim()) && routed.toLowerCase().includes("routed result") && payload?.project_id === identity.projectID && payload?.principal_id === identity.principalID && routeResultPassed(payload, members, minimumAttempts);
-      if (passed) passes++;
-      report.playground.push({ target, status: passed ? "passed" : "failed", http_status: response.status(), excerpt: safeExcerpt(routed) });
-      if (passed || mode !== "live") {
-        check(`playground:${target}`, passed ? "passed" : "failed", routed, true);
-      } else {
-        const final = healthy.find((item) => item.provider === payload?.served?.provider && item.model === payload?.served?.model) ||
-          members.find((item) => !item.provider.startsWith("fault-")) || healthy[0];
-        const gatewayObservation = buildPairedObservation(
-          { status: response.status(), error: routed },
-          {
-            text: assistantText,
-            requestedModel: final.model,
-            provider: final.provider,
-            validEnvelope: false,
-            upstreamModel: payload?.served?.model ?? null,
-            error: routed,
+        const catalogResponse = page.waitForResponse((candidate) => {
+          if (candidate.request().method() !== "GET") return false;
+          const url = new URL(candidate.url());
+          return url.pathname.endsWith("/admin/api/models") &&
+            url.searchParams.get("principal_id") === identity.principalID &&
+            url.searchParams.get("project_id") === identity.projectID;
+        }, { timeout: 30_000 });
+        await page.goto(`${baseURL}/console#/playground`, { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => document.querySelector(".playground-page") || document.querySelector('input[type="password"]'), null, { timeout: 15_000 });
+        const password = page.locator('input[type="password"]');
+        if (await password.isVisible().catch(() => false)) {
+          await password.fill(adminKey);
+          await page.getByRole("button", { name: /sign in/i }).click();
+        }
+        await page.waitForSelector(".playground-page", { timeout: 15_000 });
+        await page.waitForFunction(
+          ({ principalID, projectID }) => {
+            const selects = [...document.querySelectorAll(".playground-settings__scope select")];
+            return selects.some((select) => select.value === principalID) && selects.some((select) => select.value === projectID);
           },
+          { principalID: identity.principalID, projectID: identity.projectID },
+          { timeout: 15_000 },
         );
-        const direct = await pairedDirectProbe(final.provider, final.model, gatewayObservation);
-        const classification = classifyPairedObservation(gatewayObservation, direct);
-        const product = classification === classifications.productRegression;
-        const unknown = classification === classifications.attributionInconclusive;
-        check(`playground:${target}`, product ? "failed" : unknown ? "inconclusive" : "warning", `${classification}: ${routed}`, product || unknown);
+        const catalog = await catalogResponse;
+        if (!catalog.ok()) throw new Error(`Playground catalog returned HTTP ${catalog.status()}`);
+        const catalogPayload = await catalog.json().catch(() => null);
+        const combo = page.locator(".model-combo input");
+        await combo.focus();
+        await combo.fill(target);
+        const option = page.locator('.model-combo [role="option"]', { hasText: target }).first();
+        try {
+          await option.waitFor({ state: "visible", timeout: 10_000 });
+        } catch (error) {
+          const row = (catalogPayload?.data || []).find((item) => item?.id === target);
+          const catalogIDs = (catalogPayload?.data || []).map((item) => item?.id).filter(Boolean);
+          const rendered = await page.locator('.model-combo [role="option"] strong').allTextContents();
+          throw new Error(`Playground did not offer ${target}; catalog_row=${JSON.stringify(row || null)} catalog_ids=${JSON.stringify(catalogIDs.slice(0, 40))} input=${JSON.stringify(await combo.inputValue().catch(() => ""))} rendered=${JSON.stringify(rendered.slice(0, 20))}; ${error.message}`);
+        }
+        await option.dispatchEvent("mousedown");
+        await page.waitForFunction((value) => document.querySelector(".model-combo input")?.value === value, target, { timeout: 10_000 });
+        const composer = page.locator('.chat-composer textarea[placeholder^="Send a message"]');
+        await composer.fill("hi");
+        const respond = (timeout) => page.waitForResponse((candidate) => candidate.request().method() === "POST" && candidate.url().endsWith("/admin/api/playground/v1/chat/completions"), { timeout });
+        let response;
+        try {
+          [response] = await Promise.all([
+            respond(playgroundResponseTimeoutMs),
+            page.getByRole("button", { name: /^Send$/ }).click(),
+          ]);
+        } catch (error) {
+          // The first wait clears the gateway's own 120-second data-plane
+          // timeout, so it covers slow reasoning models; a second, short
+          // wait only catches a response delayed between the gateway and
+          // the browser. A click failure, or a second timeout, ends the
+          // target below instead of the run.
+          if (error?.name !== "TimeoutError") throw error;
+          response = await respond(playgroundResponseRetryTimeoutMs);
+        }
+        // The Playground streams its answer by default: the payload is then the
+        // data of the stream's done event.
+        const payload = playgroundPayload(response.headers()["content-type"], await response.text().catch(() => ""));
+        await page.waitForFunction(() => document.querySelectorAll(".chat-turn--assistant").length === 1 || document.querySelector(".state-panel--error"), null, { timeout: 10_000 });
+        const routed = await page.locator(".playground-outcome").innerText();
+        const assistantText = await page.locator(".chat-turn--assistant:not(.chat-turn--pending) p").textContent().catch(() => "");
+        const passed = response.status() === 200 && Boolean(assistantText?.trim()) && routed.toLowerCase().includes("routed result") && payload?.project_id === identity.projectID && payload?.principal_id === identity.principalID && routeResultPassed(payload, members, minimumAttempts);
+        if (passed) passes++;
+        report.playground.push({ target, status: passed ? "passed" : "failed", http_status: response.status(), excerpt: safeExcerpt(routed) });
+        if (passed || mode !== "live") {
+          check(`playground:${target}`, passed ? "passed" : "failed", routed, true);
+        } else {
+          const final = healthy.find((item) => item.provider === payload?.served?.provider && item.model === payload?.served?.model) ||
+            members.find((item) => !item.provider.startsWith("fault-")) || healthy[0];
+          const gatewayObservation = buildPairedObservation(
+            { status: response.status(), error: routed },
+            {
+              text: assistantText,
+              requestedModel: final.model,
+              provider: final.provider,
+              validEnvelope: false,
+              upstreamModel: payload?.served?.model ?? null,
+              error: routed,
+            },
+          );
+          const direct = await pairedDirectProbe(final.provider, final.model, gatewayObservation);
+          const classification = classifyPairedObservation(gatewayObservation, direct);
+          const product = classification === classifications.productRegression;
+          const unknown = classification === classifications.attributionInconclusive;
+          check(`playground:${target}`, product ? "failed" : unknown ? "inconclusive" : "warning", `${classification}: ${routed}`, product || unknown);
+        }
+        if (index === 0) await page.locator(".chat-thread__clear").click().catch(() => {});
+      } catch (error) {
+        // H-1: one Playground target must not kill the run. Battle test 3
+        // lost five runs here: a waitForResponse timeout threw out of the
+        // loop, the runner never reached Claude or restart, and the run
+        // read completed:false with no verdict. Record the target as
+        // failed and continue — the run still produces its verdict from
+        // the API, Claude and restart evidence. The guards keep the
+        // report well-formed: a target records at most one playground
+        // entry and one check, so a failure after either was already
+        // recorded cannot duplicate it and fail the policy on shape.
+        if (!report.playground.some((item) => item.target === target)) {
+          report.playground.push({ target, status: "failed", http_status: 0, excerpt: safeExcerpt(error?.message || error) });
+        }
+        if (!report.checks.some((item) => item.name === `playground:${target}`)) {
+          check(`playground:${target}`, "inconclusive", `playground harness error: ${error?.message || error}`, true);
+        }
+      } finally {
+        await page.close().catch(() => {});
       }
-      if (index === 0) await page.locator(".chat-thread__clear").click().catch(() => {});
-      await page.close();
     }
   } finally {
     await browser.close();
@@ -705,8 +758,17 @@ async function testClaude(identity, healthy, plans) {
   report.execution.claude_version = cliVersion.stdout;
   // The one timeout that can kill a lane. It is a named constant so the
   // timeout recorded on a killed lane is the timeout that actually fired,
-  // and the 120s value is not re-typed (and drifted) at the call sites.
-  const claudeInvokeTimeoutMs = 120_000;
+  // and the value is not re-typed (and drifted) at the call sites.
+  // 180 seconds: battle test 3 lost 11 lanes to the old 120-second kill
+  // while the gateway was healthy (Messages 4/4 in the same runs) — a
+  // slow reasoning model plus CLI startup needs more than 120 seconds,
+  // and the lane budget must clear the gateway's own 120-second
+  // data-plane timeout. Lanes run sequentially, nine of them (exact-hi,
+  // four four-turn, three routes, read-tool), so nine lanes at 180
+  // seconds is 27 minutes worst case inside the workflow's 45-minute
+  // job budget; lanes that pass take seconds, so the budget is only
+  // spent by a run that is already inconclusive.
+  const claudeInvokeTimeoutMs = 180_000;
   const invoke = async (name, model, prompt, extra = [], persist = false) => {
     try {
       const persistence = persist ? [] : ["--no-session-persistence"];
@@ -960,7 +1022,19 @@ async function runAcceptance() {
       progress("api: testing chat, messages, and failover routes");
       await testAPIs(identity.token, plans, healthy);
       progress("playground: testing browser targets");
-      await testPlayground(identity, healthy, plans);
+      try {
+        await testPlayground(identity, healthy, plans);
+      } catch (error) {
+        // H-1: the Playground stage is isolated — a browser that will not
+        // launch, or a stage failure outside any one target, must not kill
+        // the run either. The API, Claude and restart evidence still
+        // decide the verdict; the stage records its missing evidence
+        // exactly once.
+        progress(`playground: isolated failure, continuing: ${error.message}`);
+        if (!report.checks.some((item) => item.name === "playground-evidence")) {
+          check("playground-evidence", "inconclusive", `playground harness error: ${error.message}`, true);
+        }
+      }
       if (mode === "live" || process.env.LLMGW_ACCEPTANCE_CLAUDE === "1") {
         progress("claude: testing CLI capabilities");
         await testClaude(identity, healthy, plans);

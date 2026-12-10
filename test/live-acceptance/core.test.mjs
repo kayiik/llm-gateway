@@ -693,6 +693,12 @@ test("claude lanes record how they ended", () => {
   const killed = classifyClaudeLaneEnd({ timedOut: false, code: 143, signal: null, stderr: "", stdout: "" });
   assert.equal(killed.termination, "terminated_by_signal");
   assert.equal(killed.timeout_ms, null);
+  // The recorded timeout follows the lane timeout: a lane killed at the
+  // current 180-second budget records 180 seconds, not the old 120.
+  const slow = classifyClaudeLaneEnd({ timedOut: true, code: 143, signal: null, stderr: "", stdout: "", text: "", timeoutMs: 180_000 });
+  assert.equal(slow.termination, "harness_timeout");
+  assert.equal(slow.timeout_ms, 180_000);
+  assert.equal(slow.gateway_error, null);
   const signalled = classifyClaudeLaneEnd({ timedOut: false, code: null, signal: "SIGTERM", stderr: "", stdout: "" });
   assert.equal(signalled.termination, "terminated_by_signal");
   // A gateway refusal quotes the gateway's error text.
@@ -721,8 +727,71 @@ test("claude lanes record how they ended in the report", async () => {
   assert.match(source, /termination: end\.termination, exit_code: end\.exit_code, signal: end\.signal, timeout_ms: end\.timeout_ms, gateway_error: end\.gateway_error/);
   // The invoke timeout is one named constant, so the recorded timeout is
   // the timeout that fired.
-  assert.match(source, /const claudeInvokeTimeoutMs = 120_000;/);
+  assert.match(source, /const claudeInvokeTimeoutMs = 180_000;/);
   assert.equal(source.match(/claudeInvokeTimeoutMs/g).length, 4);
+});
+
+test("nine sequential claude lanes at the lane timeout fit the job budget", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  const value = Number(source.match(/const claudeInvokeTimeoutMs = ([\d_]+);/)[1].replaceAll("_", ""));
+  assert.equal(value, 180_000);
+  // Battle test 3 lost 11 lanes to a 120-second kill while the gateway
+  // was healthy, so the budget must clear the gateway's own 120-second
+  // data-plane timeout — and nine sequential lanes at the new budget
+  // (exact-hi, four four-turn, three routes, read-tool) must still fit
+  // the workflow's 45-minute job with room for the rest of the run.
+  assert.ok(value > gatewayProviderTimeoutSeconds(180_000) * 1000, "lane budget must clear the gateway timeout");
+  assert.equal(9 * value, 27 * 60 * 1000);
+  assert.ok(9 * value < 45 * 60 * 1000, "nine lanes worst case must fit the 45-minute job");
+});
+
+test("the playground wait clears the gateway timeout and retries once, briefly", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  assert.match(source, /const playgroundResponseTimeoutMs = 180_000;/);
+  assert.match(source, /const playgroundResponseRetryTimeoutMs = 60_000;/);
+  // The first wait must outlast the gateway's own 120-second data-plane
+  // timeout: battle test 3 lost five runs to a 70-second wait on slow
+  // reasoning models the gateway would still have answered.
+  assert.ok(180_000 > gatewayProviderTimeoutSeconds(180_000) * 1000);
+  assert.match(source, /respond\(playgroundResponseTimeoutMs\)/);
+  assert.match(source, /response = await respond\(playgroundResponseRetryTimeoutMs\);/);
+  // The retry waits for the same in-flight response: Send is clicked
+  // once per target, so a retried target cannot render a second
+  // assistant turn and fail the turn count.
+  assert.equal(source.match(/getByRole\("button", \{ name: \/\^Send\$\/ \}\)/g).length, 1);
+});
+
+test("a playground failure is isolated and the run still produces a verdict", async () => {
+  const source = await readFile(new URL("./run.mjs", import.meta.url), "utf8");
+  // One target records its failure and the loop continues to the next
+  // target instead of throwing out of the stage.
+  assert.match(source, /report\.playground\.push\(\{ target, status: "failed", http_status: 0/);
+  assert.match(source, /check\(`playground:\$\{target\}`, "inconclusive", `playground harness error:/);
+  // The stage call is wrapped so a failure outside any one target cannot
+  // kill the run either, and the stage still records its evidence once.
+  assert.match(source, /try \{\n\s+await testPlayground\(identity, healthy, plans\);/);
+  assert.match(source, /if \(!report\.checks\.some\(\(item\) => item\.name === "playground-evidence"\)\) \{\n\s+check\("playground-evidence", "inconclusive", `playground harness error:/);
+  // The run still reaches Claude and restart after the playground stage.
+  const playgroundAt = source.indexOf("await testPlayground(identity, healthy, plans);");
+  const claudeAt = source.indexOf("await testClaude(identity, healthy, plans);");
+  const restartAt = source.indexOf("await restartAndCheck(identity, healthy, plans);");
+  assert.ok(playgroundAt > 0 && playgroundAt < claudeAt && claudeAt < restartAt);
+  // And a completed run whose only missing evidence is the playground
+  // still produces a verdict — inconclusive, never fail+blocking.
+  const checks = requiredChecks.live.map((name) => ({ name, required: true, status: "passed" }));
+  checks.find((item) => item.name === "playground-evidence").status = "inconclusive";
+  checks.push({ name: "playground:kilo-code/a", required: true, status: "inconclusive", detail: "playground harness error: TimeoutError" });
+  const policy = evaluatePolicy({
+    schema, mode: "live",
+    execution: { started: true, completed: true, commit: "abc" },
+    model_sweep: [
+      { provider: "kilo-code", model: "a", classification: classifications.pass },
+      { provider: "pollinations", model: "b", classification: classifications.pass },
+    ],
+    checks,
+  });
+  assert.equal(policy.verdict, "inconclusive");
+  assert.equal(policy.release_blocking, false);
 });
 
 test("the runner still exits non-zero on an incomplete run", async () => {

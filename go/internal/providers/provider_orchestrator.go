@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	core "github.com/kayiik/llmgw-core"
@@ -87,13 +88,23 @@ func (rt *Runtime) AnonymousInvoker(profiles []AnonymousProviderProfile) anonymo
 // anonymousProbe completes one probe of model on instance for caller.
 type anonymousProbe func(ctx context.Context, caller core.Caller, instance, model string, payload map[string]any) (map[string]any, error)
 
+// anonymousProbeTimeout bounds one anonymous-provider verify probe. The
+// gateway's data-plane timeout is 120 seconds, and slow reasoning models
+// need most of it: Kilo's nano reasoning model takes ~70 seconds to answer
+// a trivial probe, so the 30-second client the keyless probe used to get
+// timed it out and unpublished a working model (battle test 3, F-1). A
+// probe that hangs still fails, just after this budget instead of 30
+// seconds; the automation probes models sequentially, so this budget also
+// bounds the automation's total run (see the live-acceptance wait).
+const anonymousProbeTimeout = 120 * time.Second
+
 // keylessProbe probes with llmgw-core's keyless OpenAI-compatible client,
 // which posts to baseURL's /chat/completions without a credential, a retry or
 // a circuit. Core deprecates the client as the orchestrator's adapter, which
 // it no longer is; it remains the probe of the profiles whose API it speaks.
 func keylessProbe(baseURL string) anonymousProbe {
 	//lint:ignore SA1019 still the keyless probe of the profiles whose API it speaks; internal/architecture confines this use to this file
-	client := coreproviders.NewAnonymousOpenAICompatibleAdapter(baseURL, nil)
+	client := coreproviders.NewAnonymousOpenAICompatibleAdapter(baseURL, &http.Client{Timeout: anonymousProbeTimeout})
 	return func(ctx context.Context, _ core.Caller, instance, model string, payload map[string]any) (map[string]any, error) {
 		connection := core.ProviderConnection{
 			ProviderID: instance, Kind: core.ProviderConnectionAnonymous, AuthKind: core.ProviderAuthAnonymous,
