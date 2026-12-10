@@ -759,6 +759,11 @@ test("claude lanes fit the job budget on two tracks at the per-lane timeout", as
   // CLI processes never share either.
   assert.match(source, /const laneDirs = async \(name\) => \{/);
   assert.match(source, /CLAUDE_CONFIG_DIR: dirs\.config/);
+  // The four-turn prompts live in the outer scope, not inside the chain
+  // closure: the capability check below the tracks reads `turns`, and a
+  // run once died with `turns is not defined` after the refactor moved
+  // the declaration inside the chain.
+  assert.ok(source.indexOf("const turns = [") < source.indexOf("const chainPromise = "), "turns must be declared before the chain that closes over it");
 });
 
 test("the api-stage call timeout matches the gateway timeout", async () => {
