@@ -100,20 +100,21 @@ Release artifacts, image digests and published notes remain on the
   concurrent with the independent lanes — because lanes were still
   killed while the gateway was healthy: a slow reasoning model takes
   61–115 seconds a gateway call and one CLI invocation makes more than
-  one sequential call, so a lane legitimately needs 300 seconds or more.
-  Lanes still record how they ended, with the timeout that fired. No
-  operator action; the gateway itself is unchanged.
+  one sequential call, so a lane legitimately needs 300 seconds or more
+  (#40). Lanes still record how they ended, with the timeout that fired.
+  No operator action; the gateway itself is unchanged.
 - The live-acceptance API-stage call timeout is 120 seconds instead of
   90, matching the gateway's own data-plane timeout: the shorter budget
   aborted calls the gateway would still have answered, which cost
-  route and API evidence on slow reasoning models. No operator action;
-  the gateway itself is unchanged.
+  route and API evidence on slow reasoning models (#40). No operator
+  action; the gateway itself is unchanged.
 - A check of the anonymous providers that a shutdown or crash interrupts
   mid-verify no longer stands as a day-long failure: the interrupted
   check's evidence is discarded, its daily claim is released, and the
   next process start re-probes the provider instead. A check that
   completes keeps its claim and its evidence, however it ended, so a
-  genuinely dead model still fails verification and stays unpublished.
+  genuinely dead model still fails verification and stays unpublished
+  (#40).
 
 ### Dependencies
 
