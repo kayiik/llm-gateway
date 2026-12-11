@@ -16,6 +16,13 @@ Release artifacts, image digests and published notes remain on the
 
 - Nothing yet.
 
+## [0.0.16] - 2026-12-11
+
+A pipeline-proof patch release: it exists to prove the release
+pipeline publishes unattended end to end, after the wiring defects
+that getting v0.0.12–v0.0.15 out exposed were fixed. It contains no
+gateway behaviour changes.
+
 ### Fixed
 
 - The release publish step now binds the tag in the same call that
@@ -26,10 +33,10 @@ Release artifacts, image digests and published notes remain on the
   never pass. The v0.0.15 gate passed and its release was published
   after a manual repair of exactly this step (#53). No operator action;
   the gateway itself is unchanged.
-- The release validate job can now see the staged draft it is resuming:
-  it holds `contents: write`, because draft releases are invisible to a
-  read-only token, so a resume after `main` moved always failed the
-  main-head check. Validate and stage also match a resumable draft by
+- The release pipeline can now see the staged draft it is resuming: a
+  minimal probe job holds `contents: write` for the draft query,
+  because draft releases are invisible to a read-only token, so a
+  resume after `main` moved always failed the main-head check. Validate and stage also match a resumable draft by
   release name when it reads back `untagged-*`, and recording the live
   acceptance verdict in the release notes no longer duplicates the
   section on a rerun. CI now runs semantic workflow-wiring checks
