@@ -16,16 +16,24 @@ Release artifacts, image digests and published notes remain on the
 
 - Nothing yet.
 
+## [0.0.13] - 2026-12-11
+
+Tag `v0.0.12` was pushed but never released: its release workflow run
+failed at startup before any job ran, because the live-acceptance
+workflow referenced a `diagnostic_reason` input declared only for
+manual dispatch, not for the release workflow's reusable-workflow
+call. The fix is in this release (#45); the `v0.0.12` tag and its
+failed run are left in place and explained here, and this release
+ships as 0.0.13 instead of rewriting the tag. Everything below was
+prepared for 0.0.12 and ships unchanged in 0.0.13, plus the two
+entries that cite #45 and #46.
+
 ### Changed
 
 - Builds and release images use Go 1.27.5, including the pinned Alpine builder,
   from 1.27.4, and golang.org/x/net v0.64.0, from v0.26.0, for the security
   fixes in those releases (GO-2026-7037, GO-2026-7038, GO-2026-7039,
-  GO-2026-7049, GO-2026-7051, GO-2026-7052).
-
-## [0.0.12] - 2026-12-10
-
-### Changed
+  GO-2026-7049, GO-2026-7051, GO-2026-7052) (#46).
 
 - Static administrator keys are refused on `/v1/*` by default
   (`LLMGW_ADMIN_KEYS_ON_DATA_PLANE` now defaults to `false`); the console
@@ -134,6 +142,12 @@ Release artifacts, image digests and published notes remain on the
   so a verification run died with `turns is not defined` after all nine
   lanes had passed. The harness tests pin that the declaration precedes
   the chain (#41). No operator action; the gateway itself is unchanged.
+- The release workflow's live-acceptance gate call now starts: the
+  live-acceptance workflow declares the `diagnostic_reason` input for
+  reusable-workflow calls as well as manual dispatch, and the release
+  workflow passes its gate reason through it. The missing declaration
+  is what failed the `v0.0.12` release run at startup, before any job
+  ran (#45). No operator action; the gateway itself is unchanged.
 
 ### Dependencies
 
@@ -156,7 +170,7 @@ Release artifacts, image digests and published notes remain on the
   refused with `translation would lose
   choices.0.message.reasoning_details.N.data`.
 
-### Operator action for 0.0.12
+### Operator action for 0.0.13
 
 - Operators whose clients still use the static administrator key on
   `/v1` must give those clients gateway-issued project keys, or set
