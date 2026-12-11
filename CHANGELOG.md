@@ -27,6 +27,22 @@ Release artifacts, image digests and published notes remain on the
   body is in, so streamed answers and websocket sessions are not cut.
   Raising `LLMGW_MAX_REQUEST_BODY_BYTES` does not raise the deadline.
 
+### Changed
+
+- Bump `github.com/kayiik/llmgw-core` v0.0.7 to v0.0.8 and
+  `github.com/kayiik/llm-provider-auth` v0.0.2 to v0.0.3. Core v0.0.8
+  makes its embeddable `Engine` fail closed without an authenticator
+  (anonymous access is now the explicit `Config.AllowAnonymous`
+  opt-in) and caps Engine request bodies; the gateway does not mount
+  that Engine — its data plane keeps authenticating through
+  `requireAPIKey`, where anonymous access remains solely the explicit
+  `LLMGW_ALLOW_UNAUTHENTICATED_API` opt-in and static administrator
+  keys stay off `/v1` by default, now pinned by a fail-closed test.
+  Provider-auth v0.0.3 requires `https` browser-OAuth authorize/token
+  URLs (plain `http` only for a loopback host) and no longer follows
+  redirects on token requests. No operator action; no configuration
+  change.
+
 ## [0.0.16] - 2026-12-11
 
 A pipeline-proof patch release: it exists to prove the release
