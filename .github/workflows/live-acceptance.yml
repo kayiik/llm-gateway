@@ -31,6 +31,14 @@ on:
         default: ""
   workflow_call:
     inputs:
+      diagnostic_reason:
+        # Declared for calls too: the workflow-level env references
+        # inputs.diagnostic_reason, and a call without this declaration
+        # fails startup validation before any job is created (release
+        # run 48658944081). Optional here; non-manual runs accept empty.
+        type: string
+        required: false
+        default: ""
       enforce:
         type: boolean
         required: false
