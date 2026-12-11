@@ -16,20 +16,26 @@ Release artifacts, image digests and published notes remain on the
 
 - Nothing yet.
 
-## [0.0.14] - 2026-12-11
+## [0.0.15] - 2026-12-11
 
-Tags `v0.0.12` and `v0.0.13` were pushed but never released: both
-release workflow runs failed at startup before any job ran, on two
-gate-wiring defects from the live-acceptance gate (#28) — the
-live-acceptance workflow referenced a `diagnostic_reason` input
-declared only for manual dispatch, not for the release workflow's
-reusable-workflow call, and it requested `packages: read` while the
-calling job granted only `contents: read`, which startup validation
-refuses. Both fixes are in this release (#45, #49); the two tags and
-their failed runs are left in place and explained here, and this
-release ships as 0.0.14 instead of rewriting either tag. Everything
-below was prepared for 0.0.12 and ships unchanged in 0.0.14, plus
-the entries that cite #45, #46 and #49.
+Tags `v0.0.12`, `v0.0.13` and `v0.0.14` were pushed but never
+released. The first two release runs failed at startup before any
+job ran, on two gate-wiring defects from the live-acceptance gate
+(#28) — the live-acceptance workflow referenced a
+`diagnostic_reason` input declared only for manual dispatch, not for
+the release workflow's reusable-workflow call, and it requested
+`packages: read` while the calling job granted only `contents: read`,
+which startup validation refuses. The third run started, staged a
+draft release and published the candidate image, then failed
+attesting the image on a transparency-log outage; resuming it then
+exposed a third wiring defect — the validate job's read-only token
+cannot see draft releases, so the resume path never recognised its
+own staged draft. All three fixes are in this release (#45, #49,
+#51); the three tags and their failed runs are left in place and
+explained here, and this release ships as 0.0.15 instead of
+rewriting any tag. Everything below was prepared for 0.0.12 and
+ships unchanged in 0.0.15, plus the entries that cite #45, #46, #49
+and #51.
 
 ### Changed
 
@@ -154,6 +160,14 @@ the entries that cite #45, #46 and #49.
   the missing grant failed the `v0.0.13` run the same way, both
   before any job ran (#45, #49). No operator action; the gateway
   itself is unchanged.
+- A release run that fails part-way can now resume: the stage job
+  decides draft reuse from its own query instead of the validate
+  job's report, whose read-only token cannot see draft releases, and
+  an already-published candidate image is reused without that
+  report. The `v0.0.14` run staged its draft and candidate image,
+  failed attesting the image on a transparency-log outage, and then
+  could not resume past its own staged draft (#51). No operator
+  action; the gateway itself is unchanged.
 
 ### Dependencies
 
@@ -176,7 +190,7 @@ the entries that cite #45, #46 and #49.
   refused with `translation would lose
   choices.0.message.reasoning_details.N.data`.
 
-### Operator action for 0.0.14
+### Operator action for 0.0.15
 
 - Operators whose clients still use the static administrator key on
   `/v1` must give those clients gateway-issued project keys, or set
