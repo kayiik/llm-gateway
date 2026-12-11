@@ -14,7 +14,12 @@ Release artifacts, image digests and published notes remain on the
 
 ### Added
 
-- Nothing yet.
+- A request body must now arrive within five minutes of its headers. A
+  client that stalls or trickles its body past that is cut off and answered
+  as an invalid body, instead of holding its connection and handler
+  indefinitely under the size cap alone. The deadline is cleared once the
+  body is in, so streamed answers and websocket sessions are not cut.
+  Raising `LLMGW_MAX_REQUEST_BODY_BYTES` does not raise the deadline.
 
 ## [0.0.16] - 2026-12-11
 

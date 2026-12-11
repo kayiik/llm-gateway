@@ -491,6 +491,16 @@ with `413` in the route's error envelope: before it is read when it declares a
 `Content-Length`, and as soon as it crosses the limit otherwise. Multipart
 uploads count in full. The same limit bounds the management APIs.
 
+A client also has five minutes to deliver a request body once its headers
+are in; a body that stalls or trickles past that is cut off and answered as
+an invalid body. The deadline covers the body's arrival only: it is cleared
+once the body is in, so a streamed answer may run far longer. Raising
+`LLMGW_MAX_REQUEST_BODY_BYTES` does not raise the deadline, so a much larger
+limit needs clients that can deliver within it. Headers themselves must
+arrive within ten seconds, and a kept-alive connection idle for three
+minutes is closed; a proxy in front should retire its idle upstream
+connections sooner than that.
+
 ## Request IDs
 
 Every response carries an `X-Request-Id` header naming its request, errors
