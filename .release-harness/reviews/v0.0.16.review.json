@@ -16,9 +16,9 @@
       "base_ref": "v0.0.15",
       "base_commit": "5a86ee879eedd0a6bede426997af00a3156f8644",
       "merge_base": "5a86ee879eedd0a6bede426997af00a3156f8644",
-      "head_commit": "8abd42c82047f47cca2d21a10e2debef015dae33",
-      "head_tree": "da20ef59d9d63c95efe70337b16f852b0a2945e1",
-      "reviewed_source_digest": "34cafd823979ad45bb23af3743f67785e6fe328cc28909844c28275cbf1f313e",
+      "head_commit": "3659a19c0d65adcd6f07ca3b9b07cbebb878b9e1",
+      "head_tree": "26a9a4a2aba9e3c51f89e470e28b6864f7dfdf77",
+      "reviewed_source_digest": "3bce4362633572df672cc737bcd5ded013c14221a1f5bcfb145ae41995cfabf5",
       "changed_paths": [
         {
           "status": "modified",
@@ -42,7 +42,7 @@
           "status": "modified",
           "path": ".github/workflows/release.yml",
           "old_blob": "9f66e55c131f7a3bdd1e369a241a5f6b56378681",
-          "new_blob": "f13e9388d8e8fdc880472e2f8e9373b9fb04f920"
+          "new_blob": "47c427d0a6cc3dffcc14f9ffa79acf14cdf3f8ee"
         },
         {
           "status": "modified",
@@ -66,12 +66,12 @@
       "status": "observed",
       "evidence": {
         "source": ".release-harness/reviews/v0.0.16.review.json sources.changed_paths",
-        "method": "Read the changed_paths collected by release-harness review start v0.0.16 --base v0.0.15 at head 8abd42c."
+        "method": "Read the changed_paths collected by release-harness review start v0.0.16 --base v0.0.15 at head 3659a19."
       }
     },
     {
       "id": "F2",
-      "claim": "The release pipeline fixes the last wiring defects the v0.0.12-v0.0.15 releases exposed (#53, #54, #55): publish binds tag_name in the same PATCH that clears draft and accepts the untagged-* draft readback; a minimal contents: write probe job with no checkout counts published/draft releases so a resume after main moves is recognised, while validate stays read-only; stage matches a resumable draft by release name when it reads back untagged-* and rebinds before uploading; recording the live-acceptance notes section is idempotent; the candidate image tag is keyed by version and commit; artifact uploads are resumable; release-publish directly needs live-acceptance; the live gate logs in to GHCR so its packages: read is functional; CI runs on release dry runs despite the skipped probe. v0.0.16 is a pipeline-proof patch: its tag push is the first unattended end-to-end exercise of the publish step.",
+      "claim": "The release pipeline fixes the last wiring defects the v0.0.12-v0.0.15 releases exposed (#53, #54, #55, #57): publish binds tag_name in the same PATCH that clears draft and accepts the untagged-* draft readback; a minimal contents: write probe job with no checkout counts published/draft releases so a resume after main moves is recognised, while validate stays read-only; stage matches a resumable draft by release name when it reads back untagged-* and rebinds before uploading; recording the live-acceptance notes section is idempotent; the candidate image tag is keyed by version and commit; artifact uploads are resumable; release-publish directly needs live-acceptance; the live gate logs in to GHCR so its packages: read is functional; dispatch dry runs exercise validate, CI, binaries and the image build despite the skipped probe. v0.0.16 is a pipeline-proof patch: its tag push is the first unattended end-to-end exercise of the publish step. This review supersedes the earlier v0.0.16 review at 8abd42c, re-authored because #57 changed the source after it was confirmed.",
       "status": "observed",
       "evidence": {
         "source": ".github/workflows/release.yml; .github/workflows/live-acceptance.yml; CHANGELOG.md",
@@ -89,11 +89,11 @@
     },
     {
       "id": "F4",
-      "claim": "Pull requests #54 and #55 passed full CI on the reviewed source, including go build/vet/test, console lint/test/dist, deterministic Docker acceptance, workflow/container validation with the new wiring checks, and cross-compile release targets.",
+      "claim": "Pull requests #54, #55, #56 and #57 passed full CI on the reviewed source, including go build/vet/test, console lint/test/dist, deterministic Docker acceptance, workflow/container validation with the new wiring checks, and cross-compile release targets.",
       "status": "observed",
       "evidence": {
-        "source": "GitHub Actions runs for PR #54 and PR #55",
-        "method": "gh pr checks for both pull requests: all checks SUCCESS before merge."
+        "source": "GitHub Actions runs for PR #54, #55, #56 and #57",
+        "method": "gh pr checks for each pull request: all checks SUCCESS before merge."
       }
     }
   ],
@@ -192,6 +192,6 @@
   },
   "proposed": {
     "by": "gateway-release-coordinator (owner-delegated)",
-    "at": "2026-12-11T10:09:19.000Z"
+    "at": "2026-12-11T10:31:05.000Z"
   }
 }
