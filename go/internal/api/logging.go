@@ -103,6 +103,10 @@ func (c *capturingWriter) Write(b []byte) (int, error) {
 	return c.ResponseWriter.Write(b)
 }
 
+// Unwrap lets http.ResponseController reach the connection's writer, for
+// flushes, hijacks and the request-body read deadline.
+func (c *capturingWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
+
 // Flush preserves SSE streaming through the wrapper.
 func (c *capturingWriter) Flush() {
 	_ = c.FlushError()
