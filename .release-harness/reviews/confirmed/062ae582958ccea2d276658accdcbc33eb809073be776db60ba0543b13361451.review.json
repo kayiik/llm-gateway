@@ -1,0 +1,198 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "change",
+  "contract": {
+    "digest": "da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f"
+  },
+  "authoring_provenance": {
+    "status": "not_available",
+    "reason": "No retained authoring record was selected."
+  },
+  "sources": [
+    {
+      "source_id": "primary",
+      "status": "established",
+      "repository_identity": "https://github.com/kayiik/llm-gateway.git",
+      "base_ref": "v0.0.15",
+      "base_commit": "5a86ee879eedd0a6bede426997af00a3156f8644",
+      "merge_base": "5a86ee879eedd0a6bede426997af00a3156f8644",
+      "head_commit": "3659a19c0d65adcd6f07ca3b9b07cbebb878b9e1",
+      "head_tree": "26a9a4a2aba9e3c51f89e470e28b6864f7dfdf77",
+      "reviewed_source_digest": "3bce4362633572df672cc737bcd5ded013c14221a1f5bcfb145ae41995cfabf5",
+      "changed_paths": [
+        {
+          "status": "modified",
+          "path": ".github/workflows/ci.yml",
+          "old_blob": "e603fb241ca800ca906c50202fa03be11c9e1ba7",
+          "new_blob": "538034e8ef315eacd29ae477dfa1f699d518d277"
+        },
+        {
+          "status": "modified",
+          "path": ".github/workflows/live-acceptance.yml",
+          "old_blob": "4b0a46a3a6192b95a95ea6195284d63c0d36a8e7",
+          "new_blob": "2c15bca200ee6a7674610bdb5835ef24676bddb6"
+        },
+        {
+          "status": "modified",
+          "path": ".github/workflows/provider-roster.yml",
+          "old_blob": "296a60028d90f56f93abe941a972b54d81f4e91f",
+          "new_blob": "eba696497de490a600b4adfd8a8f722b0d4a57ef"
+        },
+        {
+          "status": "modified",
+          "path": ".github/workflows/release.yml",
+          "old_blob": "9f66e55c131f7a3bdd1e369a241a5f6b56378681",
+          "new_blob": "47c427d0a6cc3dffcc14f9ffa79acf14cdf3f8ee"
+        },
+        {
+          "status": "modified",
+          "path": "CHANGELOG.md",
+          "old_blob": "b2f137c1edac16ef98636177d61b1fcec0c233ba",
+          "new_blob": "9a4eea7b66be7b06895e0d1bc2405e12c2baf266"
+        },
+        {
+          "status": "added",
+          "path": "scripts/check-workflow-wiring.py",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "e4310e330747909a1d7980850e25af062418118b"
+        }
+      ]
+    }
+  ],
+  "facts": [
+    {
+      "id": "F1",
+      "claim": "Since v0.0.15 (5a86ee8) the only changed paths are CI/release workflow files (.github/workflows/ci.yml, live-acceptance.yml, provider-roster.yml, release.yml), CHANGELOG.md, and the new scripts/check-workflow-wiring.py. No gateway product code, configuration, or dependency changed; go/go.mod family pins are untouched.",
+      "status": "observed",
+      "evidence": {
+        "source": ".release-harness/reviews/v0.0.16.review.json sources.changed_paths",
+        "method": "Read the changed_paths collected by release-harness review start v0.0.16 --base v0.0.15 at head 3659a19."
+      }
+    },
+    {
+      "id": "F2",
+      "claim": "The release pipeline fixes the last wiring defects the v0.0.12-v0.0.15 releases exposed (#53, #54, #55, #57): publish binds tag_name in the same PATCH that clears draft and accepts the untagged-* draft readback; a minimal contents: write probe job with no checkout counts published/draft releases so a resume after main moves is recognised, while validate stays read-only; stage matches a resumable draft by release name when it reads back untagged-* and rebinds before uploading; recording the live-acceptance notes section is idempotent; the candidate image tag is keyed by version and commit; artifact uploads are resumable; release-publish directly needs live-acceptance; the live gate logs in to GHCR so its packages: read is functional; dispatch dry runs exercise validate, CI, binaries and the image build despite the skipped probe. v0.0.16 is a pipeline-proof patch: its tag push is the first unattended end-to-end exercise of the publish step. This review supersedes the earlier v0.0.16 review at 8abd42c, re-authored because #57 changed the source after it was confirmed.",
+      "status": "observed",
+      "evidence": {
+        "source": ".github/workflows/release.yml; .github/workflows/live-acceptance.yml; CHANGELOG.md",
+        "method": "Read release.yml and live-acceptance.yml at the reviewed head and the 0.0.16 CHANGELOG section."
+      }
+    },
+    {
+      "id": "F3",
+      "claim": "CI now runs scripts/check-workflow-wiring.py (stdlib only) with embedded self-test fixtures: reusable-workflow inputs declared per trigger, caller permissions covering callee requests, draft-release visibility, untagged-* readback handling, publish tag binding, resumable artifact uploads, and Dockerfile/go.mod/CI pin consistency. The script fails on the pre-fix trees 5112ce5 (undeclared workflow_call input, permission escalation), 6431a58 (permission escalation) and 5a86ee8 (publish tag check), and passes on the reviewed head.",
+      "status": "observed",
+      "evidence": {
+        "source": "scripts/check-workflow-wiring.py; .github/workflows/ci.yml",
+        "method": "Ran the script against extracted pre-fix trees and on the reviewed head; self-test passes."
+      }
+    },
+    {
+      "id": "F4",
+      "claim": "Pull requests #54, #55, #56 and #57 passed full CI on the reviewed source, including go build/vet/test, console lint/test/dist, deterministic Docker acceptance, workflow/container validation with the new wiring checks, and cross-compile release targets.",
+      "status": "observed",
+      "evidence": {
+        "source": "GitHub Actions runs for PR #54, #55, #56 and #57",
+        "method": "gh pr checks for each pull request: all checks SUCCESS before merge."
+      }
+    }
+  ],
+  "impact": {
+    "assertions": [
+      {
+        "id": "A1",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A2",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A3",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A4",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A5",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A6",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A7",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A8",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A9",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      },
+      {
+        "id": "A10",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F4"
+        ]
+      }
+    ],
+    "requires": [],
+    "possible_binding_changes": [
+      "No operator binding changes: v0.0.16 changes only the release pipeline and CI guardrails. The gateway binary, configuration, and defaults are identical in behaviour to v0.0.15."
+    ]
+  },
+  "questions": [],
+  "conclusion": {
+    "action": "reuse_contract",
+    "summary": "The accepted proposition remains appropriate for the current source. Since v0.0.15 only release/CI workflow files, the changelog, and a CI guardrail script changed; no gateway product code, configuration, or dependency changed. The CLI, HTTP, admin-authentication and metrics behaviour the contract covers is therefore unchanged, and full CI passes on the reviewed source. This release exists to prove the pipeline publishes unattended end to end."
+  },
+  "proposed": {
+    "by": "gateway-release-coordinator (owner-delegated)",
+    "at": "2026-12-11T10:31:05.000Z"
+  },
+  "digest": "062ae582958ccea2d276658accdcbc33eb809073be776db60ba0543b13361451"
+}
