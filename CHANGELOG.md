@@ -16,6 +16,13 @@ Release artifacts, image digests and published notes remain on the
 
 - Nothing yet.
 
+### Changed
+
+- Builds and release images use Go 1.27.5, including the pinned Alpine builder,
+  from 1.27.4, and golang.org/x/net v0.64.0, from v0.26.0, for the security
+  fixes in those releases (GO-2026-7037, GO-2026-7038, GO-2026-7039,
+  GO-2026-7049, GO-2026-7051, GO-2026-7052).
+
 ## [0.0.12] - 2026-12-10
 
 ### Changed
