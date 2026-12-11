@@ -511,6 +511,13 @@ jobs:
     name: live acceptance release gate
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [validate, image-publish]
+    # The called workflow requests packages: read (it pulls the candidate
+    # image); a reusable-workflow call that requests more than the caller
+    # grants fails startup validation before any job is created (release
+    # run 48738857357). Grant exactly what the called workflow declares.
+    permissions:
+      contents: read
+      packages: read
     uses: ./.github/workflows/live-acceptance.yml
     with:
       diagnostic_reason: Release ${{ needs.validate.outputs.tag }} live acceptance gate
