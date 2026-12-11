@@ -324,24 +324,28 @@ jobs:
             echo "published release already exists for $TAG" >&2
             exit 1
           }
-          if [ "${{ needs.validate.outputs.release_exists }}" = "true" ]; then
-            test "$match_count" -eq 1 || {
-              echo "expected exactly one resumable draft for $TAG, found $match_count" >&2
-              exit 1
-            }
+          # Decide from this job's own query, not the validate job's
+          # release_exists output: validate runs with contents: read and
+          # draft releases are only visible with push access, so it can
+          # never see a resumable draft and always reports false. This
+          # job holds contents: write and sees the draft it must reuse
+          # (release run 48740826796 attempts 2-3).
+          if [ "$match_count" -eq 1 ]; then
             release_id=$(printf '%s' "$matches" | jq -r '.[0].id')
-            test "$(printf '%s' "$matches" | jq -r '.[0].draft')" = "true"
-          else
-            test "$match_count" -eq 0 || {
-              echo "unexpected release record already exists for $TAG" >&2
+            test "$(printf '%s' "$matches" | jq -r '.[0].draft')" = "true" || {
+              echo "existing release for $TAG is not a draft" >&2
               exit 1
             }
+          elif [ "$match_count" -eq 0 ]; then
             created=$(gh api --method POST "repos/$GH_REPO/releases" \
               -f tag_name="$TAG" \
               -f name="$TAG" \
               -F draft=true \
               -F generate_release_notes=true)
             release_id=$(printf '%s' "$created" | jq -r .id)
+          else
+            echo "expected at most one resumable draft for $TAG, found $match_count" >&2
+            exit 1
           fi
 
           mapfile -t asset_ids < <(gh api --paginate --slurp \
@@ -396,16 +400,18 @@ jobs:
         id: existing
         env:
           COMMIT: ${{ needs.validate.outputs.commit }}
-          DRAFT_EXISTS: ${{ needs.validate.outputs.release_exists }}
         run: |
           set -euo pipefail
+          # An existing candidate-<commit> image is reused as-is: it is
+          # content-addressed by the tag commit validate already
+          # verified, the stage job guarantees exactly one draft, and
+          # the digest is re-validated below before promotion. Do not
+          # gate reuse on the validate job's release_exists output: its
+          # contents: read token cannot see draft releases, so it
+          # always reports false (release run 48740826796 attempt 2).
           image="ghcr.io/${GITHUB_REPOSITORY}:candidate-$COMMIT"
           inspect_error=$(mktemp)
           if manifest=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' 2>"$inspect_error"); then
-            test "$DRAFT_EXISTS" = "true" || {
-              echo "candidate image exists without a resumable draft release" >&2
-              exit 1
-            }
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "digest=$(printf '%s' "$manifest" | jq -r .digest)" >> "$GITHUB_OUTPUT"
           elif grep -Eqi 'manifest unknown|name unknown|(^|: )not found$' "$inspect_error"; then
