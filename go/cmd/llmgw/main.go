@@ -309,11 +309,13 @@ func serveUntilShutdown(ctx context.Context, srv *http.Server, listener net.List
 // IdleTimeout closes keep-alive connections nobody reuses; it outlasts the
 // two-minute idle pool of common reverse proxies, Caddy's default included, so
 // the proxy retires a pooled connection first and never sends a request into
-// one the gateway is closing. There is deliberately no ReadTimeout or
-// WriteTimeout: net/http keeps the ReadTimeout deadline on the connection while
-// the handler runs, and when it fires the server's background read cancels the
-// request context, aborting a long streamed response; a WriteTimeout would cut
-// such a stream off as well.
+// one the gateway is closing. There is deliberately no server-wide
+// ReadTimeout or WriteTimeout: a WriteTimeout would cut a long streamed
+// response off, and a ReadTimeout starts when the connection is accepted,
+// conflating the header and body budgets, and stays on the socket of a
+// hijacked websocket relay. The body's arrival is bounded instead by a
+// per-request read deadline in the API's body limiter, cleared once the
+// body is in, so streams are not cut.
 func newHTTPServer(handler http.Handler) *http.Server {
 	return &http.Server{
 		Handler:           handler,

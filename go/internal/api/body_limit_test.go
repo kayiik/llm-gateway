@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"llmgw/internal/config"
 	"llmgw/internal/iam"
@@ -296,5 +298,131 @@ func TestTranscriptionRejectsATruncatedForm(t *testing.T) {
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid multipart form") {
 			t.Fatalf("%s form: status=%d body=%s", name, response.Code, response.Body.String())
 		}
+	}
+}
+
+// bodyDeadlineServer serves handler behind the body limiter with a short
+// read deadline, on a real socket: a ResponseRecorder has no connection
+// deadline to observe.
+func bodyDeadlineServer(t *testing.T, handler http.Handler) string {
+	t.Helper()
+	server := httptest.NewServer(limitRequestBodiesWithin(handler, 250*time.Millisecond))
+	t.Cleanup(server.Close)
+	return strings.TrimPrefix(server.URL, "http://")
+}
+
+// rawExchange sends head and the start of a body, then reads the whole
+// answer. The caller withholds the rest of the declared body.
+func rawExchange(t *testing.T, addr, head string) (string, time.Duration) {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	started := time.Now()
+	if _, err := io.WriteString(conn, head); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	answer, err := io.ReadAll(conn)
+	if err != nil {
+		t.Fatalf("reading answer: %v (got %q)", err, answer)
+	}
+	return string(answer), time.Since(started)
+}
+
+// A client that sends headers and then trickles its body forever would
+// hold the handler goroutine and the connection without bound: the size
+// cap never trips on a body that never arrives. The read deadline ends
+// the read, and the handler answers instead of waiting.
+func TestSlowRequestBodyIsCutByTheReadDeadline(t *testing.T) {
+	addr := bodyDeadlineServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, err := io.ReadAll(r.Body)
+		if err == nil {
+			t.Error("trickled body read to completion")
+		}
+		writeBodyError(w, err, http.StatusBadRequest, "invalid request body")
+	}))
+	answer, elapsed := rawExchange(t, addr,
+		"POST /v1/chat/completions HTTP/1.1\r\nHost: gateway.test\r\nContent-Type: application/json\r\nContent-Length: 100\r\nConnection: close\r\n\r\n{\"model\":")
+	if !strings.Contains(answer, "400") || !strings.Contains(answer, "invalid request body") {
+		t.Fatalf("answer %q", answer)
+	}
+	if elapsed > 5*time.Second {
+		t.Fatalf("slow body held the handler for %s", elapsed)
+	}
+}
+
+// The deadline bounds the body's arrival, not the answer: once the body
+// is in, a streamed response may outlive it several times over.
+func TestStreamAfterTheBodyArrivesIsNotCutByTheReadDeadline(t *testing.T) {
+	addr := bodyDeadlineServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadAll(r.Body); err != nil {
+			t.Errorf("reading body: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		flusher := http.NewResponseController(w)
+		for range 4 {
+			time.Sleep(250 * time.Millisecond)
+			if r.Context().Err() != nil {
+				t.Errorf("request context cancelled during stream: %v", r.Context().Err())
+				return
+			}
+			_, _ = io.WriteString(w, "data: chunk\n\n")
+			_ = flusher.Flush()
+		}
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	answer, _ := rawExchange(t, addr,
+		"POST /v1/chat/completions HTTP/1.1\r\nHost: gateway.test\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+	if strings.Count(answer, "data: chunk") != 4 || !strings.Contains(answer, "data: [DONE]") {
+		t.Fatalf("stream cut short: %q", answer)
+	}
+}
+
+// A handler that decodes one JSON value without reading to the end of the
+// body (the console and admin saves do) and then works longer than the
+// deadline must not be cut either: nothing is reading the connection, so
+// the expired deadline cannot cancel it, and the answer still goes out.
+func TestLongHandlerAfterAPartialBodyReadIsNotCut(t *testing.T) {
+	addr := bodyDeadlineServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if !decodeBody(r, &body) {
+			t.Error("decoding body")
+			return
+		}
+		time.Sleep(750 * time.Millisecond)
+		if r.Context().Err() != nil {
+			t.Errorf("request context cancelled: %v", r.Context().Err())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}))
+	answer, _ := rawExchange(t, addr,
+		"POST /admin/api/keys HTTP/1.1\r\nHost: gateway.test\r\nContent-Type: application/json\r\nContent-Length: 12\r\nConnection: close\r\n\r\n{\"a\":1}     ")
+	if !strings.Contains(answer, "200") || !strings.Contains(answer, `"ok":true`) {
+		t.Fatalf("answer %q", answer)
+	}
+}
+
+// A websocket upgrade hijacks the connection and relays on it for up to
+// the relay lifetime; a body deadline left on that socket would end the
+// session when it fired, so upgrades carry no body deadline.
+func TestWebsocketUpgradeCarriesNoBodyReadDeadline(t *testing.T) {
+	addr := bodyDeadlineServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(750 * time.Millisecond)
+		body, err := io.ReadAll(r.Body)
+		if err != nil || string(body) != "{}" {
+			t.Errorf("reading upgrade body after the deadline: %q, %v", body, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}))
+	answer, _ := rawExchange(t, addr,
+		"GET /v1/realtime HTTP/1.1\r\nHost: gateway.test\r\nConnection: close, Upgrade\r\nUpgrade: websocket\r\nContent-Length: 2\r\n\r\n{}")
+	if !strings.Contains(answer, "200") || !strings.Contains(answer, `"ok":true`) {
+		t.Fatalf("answer %q", answer)
 	}
 }
