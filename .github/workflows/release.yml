@@ -179,6 +179,9 @@ jobs:
   binaries:
     name: binaries / SBOM / checksums
     needs: [validate, ci]
+    # Same skipped-probe propagation as the ci job: without always(),
+    # a dispatch dry run skips binaries and the image dry run.
+    if: always() && needs.validate.result == 'success' && needs.ci.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -281,7 +284,7 @@ jobs:
 
   image-dry-run:
     name: image dry run
-    if: github.event_name == 'workflow_dispatch'
+    if: always() && github.event_name == 'workflow_dispatch' && needs.validate.result == 'success' && needs.ci.result == 'success' && needs.binaries.result == 'success'
     needs: [validate, ci, binaries]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
