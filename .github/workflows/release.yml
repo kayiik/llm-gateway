@@ -513,6 +513,7 @@ jobs:
     needs: [validate, image-publish]
     uses: ./.github/workflows/live-acceptance.yml
     with:
+      diagnostic_reason: Release ${{ needs.validate.outputs.tag }} live acceptance gate
       enforce: true
       allow_inconclusive: false
       candidate_image: ghcr.io/${{ github.repository }}@${{ needs.image-publish.outputs.digest }}
