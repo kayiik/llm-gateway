@@ -2,6 +2,7 @@ package providers
 
 import (
 	"sync/atomic"
+	"time"
 
 	"llmgw/internal/config"
 
@@ -56,6 +57,10 @@ type Runtime struct {
 	// catalogRefreshes are the catalog refreshes requests leave to the
 	// background; see refreshCatalogInBackground.
 	catalogRefreshes catalogRefreshes
+	// anonymousCatalogRetryDelays is the wait before each repeated catalog
+	// fetch of one anonymous-provider automation check; see AnonymousCatalog.
+	// Tests shorten the waits.
+	anonymousCatalogRetryDelays []time.Duration
 }
 
 // NewRuntime returns a Runtime with empty caches and the built-in auth
@@ -75,6 +80,7 @@ func newRuntime(open func(oauth bool) (core.CredentialStore, error)) *Runtime {
 	runtime.quotaAdapters.values[ExtensionTypeAntigravity] = extensionQuotaAdapter{runtime: runtime}
 	runtime.openCredentials = open
 	runtime.settings = config.Source{}
+	runtime.anonymousCatalogRetryDelays = []time.Duration{2 * time.Second, 6 * time.Second}
 	if s, err := open(true); err == nil {
 		runtime.credentials = s
 	}

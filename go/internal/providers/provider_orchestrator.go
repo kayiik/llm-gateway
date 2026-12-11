@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -26,24 +27,60 @@ func usesApplicationAnonymousAdapter(registryID string) bool {
 
 // AnonymousCatalog is the Catalog of llmgw-core's anonymous orchestrator on
 // the gateway's catalog path. It refreshes the instance's catalog, so a check
-// reports the models the instance's transport admits now.
+// reports the models the instance's transport admits now. A fetch that fails
+// transiently is repeated after the Runtime's retry delays: a check claims
+// its provider for a day before it fetches, so one transient refusal — a
+// throttled or briefly unavailable catalog endpoint — would otherwise end
+// the check with no catalog stored and the provider unpublished until the
+// next claim, even when the upstream catalog is healthy moments later. The
+// waits are short against the check's probe budget and bounded, so a
+// genuinely down provider still fails its check promptly; a refusal
+// retrying cannot fix is never repeated.
 func (rt *Runtime) AnonymousCatalog() anonymous.Catalog {
-	return anonymous.CatalogFunc(func(_ context.Context, caller core.Caller, instance string) ([]core.ModelInfo, error) {
-		rows, _, err := rt.RefreshCatalogForPrincipalWithError(instance, caller)
-		if err != nil {
-			// A CatalogError does not classify itself, so its status
-			// reaches the orchestrator in an operation error.
-			_, _, status := CatalogFailure(err)
-			return nil, core.NewProviderOperationError("provider catalog", status, "", err)
+	return anonymous.CatalogFunc(func(ctx context.Context, caller core.Caller, instance string) ([]core.ModelInfo, error) {
+		attempts := len(rt.anonymousCatalogRetryDelays) + 1
+		for attempt := 1; ; attempt++ {
+			rows, _, err := rt.RefreshCatalogForPrincipalWithError(instance, caller)
+			if err == nil {
+				models := make([]core.ModelInfo, 0, len(rows))
+				for _, row := range rows {
+					models = append(models, core.ModelInfo{
+						ID: row.ID, Object: "model", OwnedBy: row.Vendor, Description: row.Label,
+					})
+				}
+				return models, nil
+			}
+			code, detail, status := CatalogFailure(err)
+			// The check's recorded result keeps only a generic failure
+			// code, so the log is where why the catalog did not sync —
+			// and that it was retried — stays visible.
+			log.Printf("anonymous provider automation: catalog sync of %s attempt %d/%d failed: %s (HTTP %d): %s",
+				instance, attempt, attempts, code, status, detail)
+			if attempt >= attempts || !retryableCatalogFailure(code, status) {
+				// A CatalogError does not classify itself, so its status
+				// reaches the orchestrator in an operation error.
+				return nil, core.NewProviderOperationError("provider catalog", status, "", err)
+			}
+			if err := waitForRetry(ctx, rt.anonymousCatalogRetryDelays[attempt-1]); err != nil {
+				return nil, core.NewProviderOperationError("provider catalog", status, "", err)
+			}
 		}
-		models := make([]core.ModelInfo, 0, len(rows))
-		for _, row := range rows {
-			models = append(models, core.ModelInfo{
-				ID: row.ID, Object: "model", OwnedBy: row.Vendor, Description: row.Label,
-			})
-		}
-		return models, nil
 	})
+}
+
+// retryableCatalogFailure reports a catalog failure a repeated fetch can
+// plausibly outlive: the request never reached the upstream or its answer
+// could not be read, the upstream throttled or failed the request, or its
+// answer was not the catalog document it serves when healthy. Configuration,
+// authentication and state-change failures end the check at once.
+func retryableCatalogFailure(code string, status int) bool {
+	switch code {
+	case "catalog_transport_error", "catalog_invalid_json", "catalog_invalid_shape":
+		return true
+	case "catalog_http_error":
+		return status == http.StatusTooManyRequests || status >= 500
+	}
+	return false
 }
 
 // AnonymousInvoker is the anonymous orchestrator's Invoker for profiles. It

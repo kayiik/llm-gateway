@@ -12,9 +12,14 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
-### Added
+### Fixed
 
-- Nothing yet.
+- Anonymous provider automation no longer ends a provider's daily check
+  unpublished when its catalog fetch fails transiently: a throttled,
+  unavailable or unreadable catalog answer is retried a bounded number of
+  times with backoff before the check records a catalog failure, and each
+  failed attempt is logged with its failure code and upstream status. A
+  failed sync still keeps the last good catalog. No operator action.
 
 ## [0.0.16] - 2026-12-11
 
