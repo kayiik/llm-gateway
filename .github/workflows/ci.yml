@@ -213,6 +213,17 @@ jobs:
       - name: Validate workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
 
+      # Semantic wiring actionlint cannot see: reusable-workflow inputs
+      # declared per trigger, caller permissions covering the callee,
+      # draft-release visibility, untagged-* draft readback, resumable
+      # artifact uploads, and Go/Node pin consistency. The self-test
+      # proves each check against the pre-fix shapes that broke the
+      # v0.0.12-v0.0.15 release runs.
+      - name: Validate workflow wiring semantics
+        run: |
+          python3 scripts/check-workflow-wiring.py --self-test
+          python3 scripts/check-workflow-wiring.py
+
       - name: Validate container definition
         run: docker buildx build --check --file go/Dockerfile go
 
@@ -280,3 +291,4 @@ jobs:
           path: test/live-acceptance/report.deterministic.json
           if-no-files-found: error
           retention-days: 14
+          overwrite: true

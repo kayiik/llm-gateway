@@ -24,13 +24,53 @@ env:
   # accepting a new contract means changing this digest with its review.
   RELEASE_CONTRACT: da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f
 
+# One release at a time. Note GitHub may still replace a pending run
+# when a third tag is pushed while one runs and one waits, so do not
+# push release tags in bursts.
 concurrency:
   group: release-pipeline
   cancel-in-progress: false
 
 jobs:
+  # Draft releases are only visible with push access, so deciding whether
+  # a tag push is a new release or a resume of a staged draft needs a
+  # contents: write token. Keep that token in the smallest possible job:
+  # no checkout, no actions, one inline query. Validate itself checks out
+  # the tree and runs release tooling, so it stays read-only and consumes
+  # this probe's counts.
+  release-probe:
+    name: probe existing release state
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      draft_count: ${{ steps.probe.outputs.draft_count }}
+      published_count: ${{ steps.probe.outputs.published_count }}
+    steps:
+      - name: Count published and draft releases for the tag
+        id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          releases=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100")
+          # A staged draft reads back with an untagged-* tag_name once
+          # its body has been edited (see release-publish); it keeps the
+          # release name, so match a resumable draft by either.
+          matches=$(printf '%s' "$releases" | jq --arg tag "$TAG" '[.[][] | select(.tag_name == $tag or (.draft == true and .name == $tag and (.tag_name | startswith("untagged-"))))]')
+          {
+            echo "published_count=$(printf '%s' "$matches" | jq '[.[] | select(.draft == false)] | length')"
+            echo "draft_count=$(printf '%s' "$matches" | jq '[.[] | select(.draft == true)] | length')"
+          } >> "$GITHUB_OUTPUT"
+
   validate:
     name: validate release identity
+    needs: release-probe
+    if: always() && (needs.release-probe.result == 'success' || needs.release-probe.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -58,8 +98,9 @@ jobs:
       - name: Validate semantic version
         id: identity
         env:
-          GH_TOKEN: ${{ github.token }}
           REQUESTED_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+          PUBLISHED_COUNT: ${{ needs.release-probe.outputs.published_count }}
+          DRAFT_COUNT: ${{ needs.release-probe.outputs.draft_count }}
         run: |
           set -euo pipefail
           if ! printf '%s' "$REQUESTED_TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
@@ -68,10 +109,8 @@ jobs:
           fi
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             git fetch --no-tags origin main:refs/remotes/origin/main
-            releases=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100")
-            matches=$(printf '%s' "$releases" | jq --arg tag "$REQUESTED_TAG" '[.[][] | select(.tag_name == $tag)]')
-            published_count=$(printf '%s' "$matches" | jq '[.[] | select(.draft == false)] | length')
-            draft_count=$(printf '%s' "$matches" | jq '[.[] | select(.draft == true)] | length')
+            published_count=${PUBLISHED_COUNT:-0}
+            draft_count=${DRAFT_COUNT:-0}
             test "$published_count" -eq 0 || {
               echo "release already exists; published version tags are immutable" >&2
               exit 1
@@ -314,31 +353,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.validate.outputs.tag }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
         run: |
           set -euo pipefail
           releases=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100")
-          matches=$(printf '%s' "$releases" | jq --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)]')
+          # A staged draft reads back with an untagged-* tag_name once
+          # its body has been edited (see release-publish); it keeps the
+          # release name, so match a resumable draft by either, or a
+          # resume after the notes edit would stage a second draft.
+          matches=$(printf '%s' "$releases" | jq --arg tag "$TAG" '[.[][] | select(.tag_name == $tag or (.draft == true and .name == $tag and (.tag_name | startswith("untagged-"))))]')
           match_count=$(printf '%s' "$matches" | jq 'length')
           published_count=$(printf '%s' "$matches" | jq '[.[] | select(.draft == false)] | length')
           test "$published_count" -eq 0 || {
             echo "published release already exists for $TAG" >&2
             exit 1
           }
-          # Decide from this job's own query, not the validate job's
-          # release_exists output: validate runs with contents: read and
-          # draft releases are only visible with push access, so it can
-          # never see a resumable draft and always reports false. This
-          # job holds contents: write and sees the draft it must reuse
-          # (release run 48740826796 attempts 2-3).
+          # Decide from this job's own query: it holds contents: write
+          # and sees the draft it must reuse (release run 48740826796
+          # attempts 2-3).
           if [ "$match_count" -eq 1 ]; then
             release_id=$(printf '%s' "$matches" | jq -r '.[0].id')
             test "$(printf '%s' "$matches" | jq -r '.[0].draft')" = "true" || {
               echo "existing release for $TAG is not a draft" >&2
               exit 1
             }
+            # Rebind the tag so the asset upload below resolves this
+            # draft; a later body edit may reset it to untagged-* again,
+            # which release-publish accepts and rebinds when publishing.
+            gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
+              -f tag_name="$TAG" -f name="$TAG" --jq .id >/dev/null
           elif [ "$match_count" -eq 0 ]; then
             created=$(gh api --method POST "repos/$GH_REPO/releases" \
               -f tag_name="$TAG" \
+              -f target_commitish="$COMMIT" \
               -f name="$TAG" \
               -F draft=true \
               -F generate_release_notes=true)
@@ -361,8 +408,13 @@ jobs:
           for file in dist/*; do
             printf '%s  %s\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$(basename "$file")"
           done | sort -k2,2 > "$local_manifest"
-          gh api --paginate --slurp "repos/$GH_REPO/releases/$release_id/assets?per_page=100" |
-            jq -r '.[][] | select(.digest != null) | "\(.digest | sub("^sha256:"; ""))  \(.name)"' |
+          assets=$(gh api --paginate --slurp "repos/$GH_REPO/releases/$release_id/assets?per_page=100")
+          test "$(printf '%s' "$assets" | jq '[.[][] | select(.digest == null)] | length')" -eq 0 || {
+            echo "staged draft has an asset with no digest; refusing inexact manifest" >&2
+            exit 1
+          }
+          printf '%s' "$assets" |
+            jq -r '.[][] | "\(.digest | sub("^sha256:"; ""))  \(.name)"' |
             sort -k2,2 > "$remote_manifest"
           diff -u "$local_manifest" "$remote_manifest"
           echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
@@ -400,16 +452,18 @@ jobs:
         id: existing
         env:
           COMMIT: ${{ needs.validate.outputs.commit }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          # An existing candidate-<commit> image is reused as-is: it is
-          # content-addressed by the tag commit validate already
-          # verified, the stage job guarantees exactly one draft, and
-          # the digest is re-validated below before promotion. Do not
-          # gate reuse on the validate job's release_exists output: its
-          # contents: read token cannot see draft releases, so it
-          # always reports false (release run 48740826796 attempt 2).
-          image="ghcr.io/${GITHUB_REPOSITORY}:candidate-$COMMIT"
+          # An existing candidate image for this version+commit is reused
+          # as-is: it is content-addressed by the tag commit validate
+          # already verified, the stage job guarantees exactly one
+          # draft, and the digest is re-validated below before
+          # promotion. The candidate tag carries the version as well as
+          # the commit, because validation requires the version label
+          # to match: retagging the same commit under a new version
+          # must build a fresh candidate, not reuse the old label.
+          image="ghcr.io/${GITHUB_REPOSITORY}:candidate-$VERSION-$COMMIT"
           inspect_error=$(mktemp)
           if manifest=$(docker buildx imagetools inspect "$image" --format '{{json .Manifest}}' 2>"$inspect_error"); then
             echo "exists=true" >> "$GITHUB_OUTPUT"
@@ -430,7 +484,7 @@ jobs:
           file: go/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/${{ github.repository }}:candidate-${{ needs.validate.outputs.commit }}
+          tags: ghcr.io/${{ github.repository }}:candidate-${{ needs.validate.outputs.version }}-${{ needs.validate.outputs.commit }}
           labels: |
             org.opencontainers.image.version=${{ needs.validate.outputs.version }}
             org.opencontainers.image.revision=${{ needs.validate.outputs.commit }}
@@ -582,7 +636,7 @@ jobs:
   release-publish:
     name: publish GitHub release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [validate, image-publish, image-promote, release-stage]
+    needs: [validate, image-publish, image-promote, release-stage, live-acceptance]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -635,6 +689,10 @@ jobs:
           observed=$(jq '.model_sweep | length' "$report")
           section=$(printf '## Live acceptance\n\n- Verdict: %s\n- Commit: %s\n- Healthy models: %s across %s provider(s) (%s observed)\n- Workflow run: https://github.com/%s/actions/runs/%s' "$verdict" "$report_commit" "$healthy" "$providers" "$observed" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
           body=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID" --jq .body)
+          # Idempotent on resume: this section is appended last, so drop
+          # any copy a previous attempt already recorded before appending
+          # the current one, or a rerun would duplicate it.
+          body=$(printf '%s' "$body" | awk '/^## Live acceptance$/{exit} {print}' | sed -e :a -e '/^\n*$/{$d;N;ba}')
           if [ -n "$body" ]; then new_body=$(printf '%s\n\n%s' "$body" "$section"); else new_body="$section"; fi
           gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f body="$new_body" --jq .id >/dev/null
 
@@ -668,8 +726,13 @@ jobs:
           for file in dist/*; do
             printf '%s  %s\n' "$(sha256sum "$file" | cut -d' ' -f1)" "$(basename "$file")"
           done | sort -k2,2 > "$local_manifest"
-          gh api --paginate --slurp "repos/$GH_REPO/releases/$RELEASE_ID/assets?per_page=100" |
-            jq -r '.[][] | select(.digest != null) | "\(.digest | sub("^sha256:"; ""))  \(.name)"' |
+          assets=$(gh api --paginate --slurp "repos/$GH_REPO/releases/$RELEASE_ID/assets?per_page=100")
+          test "$(printf '%s' "$assets" | jq '[.[][] | select(.digest == null)] | length')" -eq 0 || {
+            echo "staged draft has an asset with no digest; refusing inexact manifest" >&2
+            exit 1
+          }
+          printf '%s' "$assets" |
+            jq -r '.[][] | "\(.digest | sub("^sha256:"; ""))  \(.name)"' |
             sort -k2,2 > "$remote_manifest"
           diff -u "$local_manifest" "$remote_manifest"
 

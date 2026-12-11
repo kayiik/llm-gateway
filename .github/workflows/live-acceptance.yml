@@ -137,6 +137,17 @@ jobs:
           "$CLAUDE_BIN" --version
           echo "LLMGW_CLAUDE_BIN=$CLAUDE_BIN" >> "$GITHUB_ENV"
 
+      # The candidate image pull must use the packages: read this
+      # workflow declares; without a login it only worked because the
+      # GHCR package is public.
+      - name: Log in to GHCR for the candidate image
+        if: inputs.candidate_image != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
       - name: Run clean-state live acceptance
         id: acceptance
         continue-on-error: true
@@ -240,6 +251,7 @@ jobs:
             test/live-acceptance/dispatch.json
           if-no-files-found: error
           retention-days: 30
+          overwrite: true
 
       - name: Summarize evidence
         if: always()

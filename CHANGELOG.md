@@ -26,6 +26,18 @@ Release artifacts, image digests and published notes remain on the
   never pass. The v0.0.15 gate passed and its release was published
   after a manual repair of exactly this step (#53). No operator action;
   the gateway itself is unchanged.
+- The release validate job can now see the staged draft it is resuming:
+  it holds `contents: write`, because draft releases are invisible to a
+  read-only token, so a resume after `main` moved always failed the
+  main-head check. Validate and stage also match a resumable draft by
+  release name when it reads back `untagged-*`, and recording the live
+  acceptance verdict in the release notes no longer duplicates the
+  section on a rerun. CI now runs semantic workflow-wiring checks
+  (reusable-workflow inputs per trigger, caller/callee permissions,
+  draft visibility and readback, resumable uploads, Go/Node pin
+  consistency) with self-tests against the pre-fix shapes, so this
+  defect class fails on the pull request instead of at tag time. No
+  operator action; the gateway itself is unchanged.
 
 ## [0.0.15] - 2026-12-11
 
