@@ -16,6 +16,17 @@ Release artifacts, image digests and published notes remain on the
 
 - Nothing yet.
 
+### Fixed
+
+- The release publish step now binds the tag in the same call that
+  clears the draft flag, and accepts the staged draft reading back
+  with an `untagged-*` tag name: a draft staged with generated
+  release notes reads back untagged, and editing its body resets it
+  to a fresh untagged name, so the old pre-publish tag check could
+  never pass. The v0.0.15 gate passed and its release was published
+  after a manual repair of exactly this step (#53). No operator action;
+  the gateway itself is unchanged.
+
 ## [0.0.15] - 2026-12-11
 
 Tags `v0.0.12`, `v0.0.13` and `v0.0.14` were pushed but never

@@ -646,7 +646,20 @@ jobs:
         run: |
           set -euo pipefail
           release=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID")
-          test "$(printf '%s' "$release" | jq -r .tag_name)" = "$TAG"
+          # A draft staged with generate_release_notes reads back with
+          # an untagged-* tag_name, and editing its body (the live
+          # acceptance section above) resets it to a fresh untagged-*
+          # even after a repair PATCH. Accept either form here and
+          # bind the real tag in the publish PATCH below, in the same
+          # call that clears draft (release run 48746967591).
+          staged_tag=$(printf '%s' "$release" | jq -r .tag_name)
+          case "$staged_tag" in
+            "$TAG"|untagged-*) ;;
+            *)
+              echo "staged draft tag_name $staged_tag is neither $TAG nor untagged-*" >&2
+              exit 1
+              ;;
+          esac
           test "$(printf '%s' "$release" | jq -r .draft)" = "true"
 
           local_manifest=$(mktemp)
@@ -660,6 +673,6 @@ jobs:
             sort -k2,2 > "$remote_manifest"
           diff -u "$local_manifest" "$remote_manifest"
 
-          published=$(gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -F draft=false)
+          published=$(gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -f tag_name="$TAG" -F draft=false)
           test "$(printf '%s' "$published" | jq -r .draft)" = "false"
           test "$(printf '%s' "$published" | jq -r .tag_name)" = "$TAG"
