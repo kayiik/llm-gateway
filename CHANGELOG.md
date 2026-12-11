@@ -16,17 +16,20 @@ Release artifacts, image digests and published notes remain on the
 
 - Nothing yet.
 
-## [0.0.13] - 2026-12-11
+## [0.0.14] - 2026-12-11
 
-Tag `v0.0.12` was pushed but never released: its release workflow run
-failed at startup before any job ran, because the live-acceptance
-workflow referenced a `diagnostic_reason` input declared only for
-manual dispatch, not for the release workflow's reusable-workflow
-call. The fix is in this release (#45); the `v0.0.12` tag and its
-failed run are left in place and explained here, and this release
-ships as 0.0.13 instead of rewriting the tag. Everything below was
-prepared for 0.0.12 and ships unchanged in 0.0.13, plus the two
-entries that cite #45 and #46.
+Tags `v0.0.12` and `v0.0.13` were pushed but never released: both
+release workflow runs failed at startup before any job ran, on two
+gate-wiring defects from the live-acceptance gate (#28) — the
+live-acceptance workflow referenced a `diagnostic_reason` input
+declared only for manual dispatch, not for the release workflow's
+reusable-workflow call, and it requested `packages: read` while the
+calling job granted only `contents: read`, which startup validation
+refuses. Both fixes are in this release (#45, #49); the two tags and
+their failed runs are left in place and explained here, and this
+release ships as 0.0.14 instead of rewriting either tag. Everything
+below was prepared for 0.0.12 and ships unchanged in 0.0.14, plus
+the entries that cite #45, #46 and #49.
 
 ### Changed
 
@@ -145,9 +148,12 @@ entries that cite #45 and #46.
 - The release workflow's live-acceptance gate call now starts: the
   live-acceptance workflow declares the `diagnostic_reason` input for
   reusable-workflow calls as well as manual dispatch, and the release
-  workflow passes its gate reason through it. The missing declaration
-  is what failed the `v0.0.12` release run at startup, before any job
-  ran (#45). No operator action; the gateway itself is unchanged.
+  workflow passes its gate reason through it and grants the call the
+  `packages: read` permission the called workflow declares. The
+  missing declaration failed the `v0.0.12` release run at startup and
+  the missing grant failed the `v0.0.13` run the same way, both
+  before any job ran (#45, #49). No operator action; the gateway
+  itself is unchanged.
 
 ### Dependencies
 
@@ -170,7 +176,7 @@ entries that cite #45 and #46.
   refused with `translation would lose
   choices.0.message.reasoning_details.N.data`.
 
-### Operator action for 0.0.13
+### Operator action for 0.0.14
 
 - Operators whose clients still use the static administrator key on
   `/v1` must give those clients gateway-issued project keys, or set
