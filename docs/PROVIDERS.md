@@ -210,9 +210,13 @@ verification model. A roster claim alone cannot enroll a provider.
 
 On startup and then at most once every 24 hours per provider, the worker adds a
 missing default instance, refreshes its filtered free catalog, sends one minimal
-completion, and records the result. It never creates credentials, changes
-routes, overwrites an existing provider ID, re-enables a disabled provider, or
-deletes configuration when turned off. Customized or credentialed instances are
+completion, and records the result. A catalog fetch that fails transiently — the
+upstream throttles it, is briefly unavailable, or answers unreadably — is
+retried a bounded number of times with backoff before the check records a
+catalog failure, and each failed attempt is logged; a failed sync keeps the
+last good catalog. It never creates credentials, changes routes, overwrites an
+existing provider ID, re-enables a disabled provider, or deletes configuration
+when turned off. Customized or credentialed instances are
 left unmanaged; rate limits and outages are recorded without removing them.
 
 ## Lifecycle evidence

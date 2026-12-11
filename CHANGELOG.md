@@ -12,8 +12,14 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
-### Added
+### Fixed
 
+- Anonymous provider automation no longer ends a provider's daily check
+  unpublished when its catalog fetch fails transiently: a throttled,
+  unavailable or unreadable catalog answer is retried a bounded number of
+  times with backoff before the check records a catalog failure, and each
+  failed attempt is logged with its failure code and upstream status. A
+  failed sync still keeps the last good catalog. No operator action.
 - A request body must now arrive within five minutes of its headers. A
   client that stalls or trickles its body past that is cut off and answered
   as an invalid body, instead of holding its connection and handler
