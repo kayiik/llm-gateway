@@ -3,9 +3,9 @@ module llmgw
 go 1.27.5
 
 require (
-	github.com/kayiik/llm-provider-auth v0.0.2
+	github.com/kayiik/llm-provider-auth v0.0.3
 	github.com/kayiik/llm-translate v0.0.10
-	github.com/kayiik/llmgw-core v0.0.7
+	github.com/kayiik/llmgw-core v0.0.8
 	golang.org/x/sys v0.50.0
 	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.63.0
