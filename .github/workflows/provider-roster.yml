@@ -78,6 +78,7 @@ jobs:
           path: collected/payload.json
           if-no-files-found: error
           retention-days: 7
+          overwrite: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.baseline.outputs.found == 'true'
         with:
@@ -85,6 +86,7 @@ jobs:
           path: previous/report-state.json
           if-no-files-found: warn
           retention-days: 7
+          overwrite: true
     outputs:
       has_previous: ${{ steps.baseline.outputs.found }}
 
@@ -133,6 +135,7 @@ jobs:
           path: reconciled/
           if-no-files-found: error
           retention-days: 7
+          overwrite: true
 
   package:
     needs: reconcile
@@ -162,6 +165,7 @@ jobs:
           path: reconciled/
           if-no-files-found: error
           retention-days: 90
+          overwrite: true
       - name: Build website with roster
         if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
