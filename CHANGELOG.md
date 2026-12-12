@@ -12,6 +12,8 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+## [0.0.18] - 2026-12-11
+
 ### Changed
 
 - Bump `github.com/kayiik/llmgw-core` v0.0.8 to v0.0.9. Core v0.0.9
