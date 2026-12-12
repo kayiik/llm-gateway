@@ -12,6 +12,8 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+## [0.0.17] - 2026-12-11
+
 ### Fixed
 
 - Anonymous provider automation no longer ends a provider's daily check
