@@ -1,0 +1,184 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "change",
+  "contract": {
+    "digest": "da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f"
+  },
+  "authoring_provenance": {
+    "status": "not_available",
+    "reason": "No retained authoring record was selected."
+  },
+  "sources": [
+    {
+      "source_id": "primary",
+      "status": "established",
+      "repository_identity": "https://github.com/kayiik/llm-gateway.git",
+      "base_ref": "v0.0.17",
+      "base_commit": "890e3c5cb387d88071d29d9894a9c68852d40251",
+      "merge_base": "890e3c5cb387d88071d29d9894a9c68852d40251",
+      "head_commit": "1493ff9260d282ea6fb1c1a94a7953d10f2cacef",
+      "head_tree": "cc6954ed3904984c75fcc29504821d671978c85f",
+      "reviewed_source_digest": "0a64ca166ae5068d778de4972f93a45785c7b4699b52c911e88c9e6e33565038",
+      "changed_paths": [
+        {
+          "status": "modified",
+          "path": "CHANGELOG.md",
+          "old_blob": "3771f448960ecacd1552c180be40488a1101306b",
+          "new_blob": "b899363644dfa4e7dfca19ebda4518906790a611"
+        },
+        {
+          "status": "modified",
+          "path": "go/go.mod",
+          "old_blob": "620eb1beaeb50397410b7381224abdb9a3e2bd80",
+          "new_blob": "bdff67f9dcecf7256c5de185e8d5fc4bf4c7caf8"
+        },
+        {
+          "status": "modified",
+          "path": "go/go.sum",
+          "old_blob": "996c4389ad5c72d790a2b908c3a0743a62e20539",
+          "new_blob": "9a6dfbc8ef8348b70bea3db12aae8e0cbe0ac343"
+        }
+      ]
+    }
+  ],
+  "facts": [
+    {
+      "id": "F1",
+      "claim": "Since v0.0.17 (890e3c5), the reviewed head 1493ff9 contains only the llmgw-core v0.0.8 to v0.0.9 dependency bump (#64, merged as 63f8308) and the 0.0.18 changelog preparation (#65, merged as 1493ff9). The only changed paths are CHANGELOG.md, go/go.mod and go/go.sum; no gateway source, test, workflow, console or documentation file changed.",
+      "status": "observed",
+      "evidence": {
+        "source": ".release-harness/reviews/v0.0.18.review.json sources.changed_paths; pull requests #64 and #65",
+        "method": "Read the changed_paths collected by release-harness review start v0.0.18 --base v0.0.17 at head 1493ff9 and the merged pull-request records."
+      }
+    },
+    {
+      "id": "F2",
+      "claim": "Core v0.0.9 differs from v0.0.8 by its llm-provider-auth pin moving v0.0.2 to v0.0.3 and an opt-in Config.RequestBodyTimeout for core's embeddable Engine, where zero remains the default and imposes no deadline. The gateway does not mount core Engine, Config or Authenticator and does not configure RequestBodyTimeout (no reference to it in gateway Go source), and it already used llm-provider-auth v0.0.3, so no gateway behaviour change is expected.",
+      "status": "observed",
+      "evidence": {
+        "source": "llmgw-core v0.0.8..v0.0.9 diff; go/go.mod; CHANGELOG.md 0.0.18 section; gateway Go source search for RequestBodyTimeout",
+        "method": "Inspected the core release diff directly and searched the gateway source at the reviewed head."
+      }
+    },
+    {
+      "id": "F3",
+      "claim": "Deterministic verification on the bump commit passed locally: gofmt, build, vet, staticcheck, govulncheck with no vulnerabilities, the full hermetic test suite and the full race suite across all 11 test packages including TestDataPlaneAuthFailsClosed, live-acceptance harness unit tests 43/43, integration fixtures, provider-roster tests, console lint and tests 285/285 with committed-dist check, workflow-wiring self-test and check, actionlint, docs check, release-harness validate --all, and cross-compilation for all eight release targets. Pull request #64 passed all seven CI checks in run 48937640789 and release-preparation pull request #65 passed all seven CI checks in run 48938380894.",
+      "status": "observed",
+      "evidence": {
+        "source": "Local deterministic runs on bump commit 76436af; GitHub Actions runs 48937640789 and 48938380894",
+        "method": "Ran the full local deterministic suite before opening #64 and checked both pull-request status rollups before merging."
+      }
+    },
+    {
+      "id": "F4",
+      "claim": "A contract probe against a binary built from preparation head 103b936, whose tree cc6954e is identical to the reviewed head's tree, satisfied all ten accepted assertions: CLI version and health exited 0; /health and /v1/models returned 200 with the expected shapes; unreadable Chat Completions, Responses and Messages bodies returned the expected 422 error shapes; unauthenticated admin state returned 401; the embedded console returned 200 with the expected title; /metrics returned 404 without a metrics token.",
+      "status": "observed",
+      "evidence": {
+        "source": "Accepted contract da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f assertions A1-A10",
+        "method": "Built ./cmd/llmgw from 103b936 with version 0.0.18, ran it on loopback with isolated state and explicit unauthenticated data-plane mode, and probed each assertion directly; verified tree equality with git rev-parse."
+      }
+    }
+  ],
+  "impact": {
+    "assertions": [
+      {
+        "id": "A1",
+        "impact": "unchanged",
+        "supported_by": [
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A2",
+        "impact": "unchanged",
+        "supported_by": [
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A3",
+        "impact": "unchanged",
+        "supported_by": [
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A4",
+        "impact": "unchanged",
+        "supported_by": [
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A5",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A6",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A7",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A8",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A9",
+        "impact": "unchanged",
+        "supported_by": [
+          "F3",
+          "F4"
+        ]
+      },
+      {
+        "id": "A10",
+        "impact": "unchanged",
+        "supported_by": [
+          "F3",
+          "F4"
+        ]
+      }
+    ],
+    "requires": [],
+    "possible_binding_changes": [
+      "No operator binding changes: v0.0.18 only moves the llmgw-core dependency pin to v0.0.9, whose sole functional addition is opt-in with a zero default and is not configured by the gateway. Configuration, defaults and operator action are unchanged."
+    ]
+  },
+  "questions": [],
+  "conclusion": {
+    "action": "reuse_contract",
+    "summary": "The accepted proposition remains appropriate for the current source. The only change since v0.0.17 is the llmgw-core v0.0.9 dependency pin plus changelog preparation; core's new request-body timeout is opt-in, defaults to no deadline, and is not configured by the gateway, which does not mount core's Engine. Full deterministic verification including the race suite and fail-closed auth test passes, both pull requests passed all seven CI checks, and a direct probe satisfied all ten accepted assertions."
+  },
+  "proposed": {
+    "by": "gateway-release-coordinator (owner-delegated)",
+    "at": "2026-12-12T06:03:19.000Z"
+  },
+  "digest": "3b8442806e0cbb97744b94c9793690d555fcdd92ba28a8dec9574fb1c14bc36d"
+}
