@@ -1,0 +1,262 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "change",
+  "contract": {
+    "digest": "da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f"
+  },
+  "authoring_provenance": {
+    "status": "not_available",
+    "reason": "No retained authoring record was selected."
+  },
+  "sources": [
+    {
+      "source_id": "primary",
+      "status": "established",
+      "repository_identity": "https://github.com/kayiik/llm-gateway.git",
+      "base_ref": "v0.0.16",
+      "base_commit": "1a352d4ea307f60e57283072a2901271ce981c33",
+      "merge_base": "1a352d4ea307f60e57283072a2901271ce981c33",
+      "head_commit": "2c6776c91674143a133d3bfb90890ef2798c557e",
+      "head_tree": "2b6c643ad45c078ad1f5230abaee6f515cda2988",
+      "reviewed_source_digest": "a2bd7ae5f78568968ea96fd6dcf00c0ba20dd0528f1f8aa8f048b2d6a6906b69",
+      "changed_paths": [
+        {
+          "status": "modified",
+          "path": "CHANGELOG.md",
+          "old_blob": "9a4eea7b66be7b06895e0d1bc2405e12c2baf266",
+          "new_blob": "3771f448960ecacd1552c180be40488a1101306b"
+        },
+        {
+          "status": "modified",
+          "path": "docs/API.md",
+          "old_blob": "dd01bc9fb3a3c904d924c4ca2ade8785b9faaf03",
+          "new_blob": "3da3280da88d4a2ad28b401ba3a9e2edf9989117"
+        },
+        {
+          "status": "modified",
+          "path": "docs/PROVIDERS.md",
+          "old_blob": "4619babf2aed7d8adaae32bbc66385b434fb977b",
+          "new_blob": "08debefff74853e185cf25bd99df999a83a83328"
+        },
+        {
+          "status": "modified",
+          "path": "go/cmd/llmgw/main.go",
+          "old_blob": "cfc128f9c0ec2e87577b6ae8e482d9d042319688",
+          "new_blob": "8a78f0d31f4fb2f9e59421e57c04a78dad85599b"
+        },
+        {
+          "status": "modified",
+          "path": "go/go.mod",
+          "old_blob": "f2d4681f42e64f4ea9213153f089597b83b66a9f",
+          "new_blob": "620eb1beaeb50397410b7381224abdb9a3e2bd80"
+        },
+        {
+          "status": "modified",
+          "path": "go/go.sum",
+          "old_blob": "7f108e9e522c938fa55662f059b3d2cc201a1e7f",
+          "new_blob": "996c4389ad5c72d790a2b908c3a0743a62e20539"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/api/auth_fail_closed_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "91a62aa55a7b9a0be6d7005e5b1f21730e33cb59"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/body_limit_test.go",
+          "old_blob": "dd5c9b7e37e02fba6ee4369602020ff183bce854",
+          "new_blob": "b29e79cde7d7af393052db6c6df7b698be13b946"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/body_limit.go",
+          "old_blob": "a454ec70f6f250eb76e8888d1374c97fd682b856",
+          "new_blob": "f24cfab0adf796c605faae5d4fb33f4b1fe49438"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/logging.go",
+          "old_blob": "3ea52a2bc398d804450ce7f918adbe73bcc0708f",
+          "new_blob": "9bd6f70bf699dfec40a579fdef432236a78f8e32"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/providers/anonymous_catalog_retry_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "729c1f75a4fa629ad84f3fe3b7ce0d9c4b02072a"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/providers/provider_orchestrator.go",
+          "old_blob": "ee5bb181da40f46362a5a3d360b5352dd857f854",
+          "new_blob": "251fc76d4e5347cbbf6483cfd51d3b1f498d3c34"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/providers/runtime.go",
+          "old_blob": "48567937c01c8c87c043b722039157470655b604",
+          "new_blob": "a8282f8f88aecf164fc05dc23e84020e3a029546"
+        }
+      ]
+    }
+  ],
+  "facts": [
+    {
+      "id": "F1",
+      "claim": "Since v0.0.16 (1a352d4), the reviewed head 2c6776c contains the request-body deadline (#59), anonymous catalog retry (#60), llmgw-core v0.0.8 and llm-provider-auth v0.0.3 dependency pins with a fail-closed auth test (#61), and the 0.0.17 changelog preparation (#62). The changed paths are the changelog, API/provider docs, gateway entrypoint and dependency files, API body-limit/auth tests, and anonymous-provider catalog code/tests.",
+      "status": "observed",
+      "evidence": {
+        "source": ".release-harness/reviews/v0.0.17.review.json sources.changed_paths; pull requests #59, #60, #61 and #62",
+        "method": "Read the changed_paths collected by release-harness review start v0.0.17 --base v0.0.16 at head 2c6776c and the merged pull-request records."
+      }
+    },
+    {
+      "id": "F2",
+      "claim": "A request body must now arrive within five minutes of its headers. The per-request read deadline is cleared once the body is read, websocket upgrades are exempt, and streamed answers are not cut. Real-socket tests cover a stalled body being cut, an SSE stream spanning four times the deadline, a partial-decode long handler, and websocket sessions carrying no deadline.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/api/body_limit.go; go/internal/api/body_limit_test.go; CHANGELOG.md",
+        "method": "Read the implementation, tests and 0.0.17 changelog section at the reviewed head."
+      }
+    },
+    {
+      "id": "F3",
+      "claim": "Anonymous provider automation retries transient catalog failures a bounded number of times with backoff, logs each failed attempt with its failure code and upstream status, and preserves the last good catalog on failure. Regression tests cover recovery after transient 503 responses, persistent 502 surfacing after three attempts, last-good preservation, immediate failure for 401, and failure classification.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/providers/provider_orchestrator.go; go/internal/providers/runtime.go; go/internal/providers/anonymous_catalog_retry_test.go; CHANGELOG.md",
+        "method": "Read the implementation, regression tests and 0.0.17 changelog section at the reviewed head."
+      }
+    },
+    {
+      "id": "F4",
+      "claim": "The gateway now builds on llmgw-core v0.0.8 and llm-provider-auth v0.0.3. It does not mount core Engine, Config or Authenticator; its data plane still authenticates through requireAPIKey, anonymous access remains the explicit LLMGW_ALLOW_UNAUTHENTICATED_API opt-in, and static administrator keys stay off /v1 by default. The new fail-closed test pins those behaviours. Provider-auth v0.0.3 requires https browser-OAuth authorize/token URLs except loopback http and does not follow token redirects.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/go.mod; go/internal/api/auth_fail_closed_test.go; CHANGELOG.md",
+        "method": "Read the dependency pins, fail-closed test and 0.0.17 changelog section at the reviewed head."
+      }
+    },
+    {
+      "id": "F5",
+      "claim": "Battle test 7 returned GO on gateway 5b571f5: static/CI/security, live acceptance and real-traffic legs passed; muse-ember, Beam and Nemotron bars passed; Claude lanes were 54/54; the kilo catalog-sync failure did not recur. Release-preparation pull request #62 then passed all seven CI checks on the reviewed source in run 48929476990.",
+      "status": "observed",
+      "evidence": {
+        "source": "Battle test 7 report; GitHub Actions run 48929476990",
+        "method": "Read the BT7 verdict and checked the pull-request status rollup before merge."
+      }
+    },
+    {
+      "id": "F6",
+      "claim": "A contract probe against a binary built from the reviewed head satisfied all ten accepted assertions: CLI version and health exited 0; /health and /v1/models returned 200 with the expected shapes; unreadable Chat Completions, Responses and Messages bodies returned the expected 422 error shapes; unauthenticated admin state returned 401; the embedded console returned 200 with the expected title; /metrics returned 404 without a metrics token.",
+      "status": "observed",
+      "evidence": {
+        "source": "Accepted contract da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f assertions A1-A10",
+        "method": "Built ./cmd/llmgw from the reviewed head, ran it on loopback with isolated state and explicit unauthenticated data-plane mode, and probed each assertion directly."
+      }
+    }
+  ],
+  "impact": {
+    "assertions": [
+      {
+        "id": "A1",
+        "impact": "unchanged",
+        "supported_by": [
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A2",
+        "impact": "unchanged",
+        "supported_by": [
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A3",
+        "impact": "unchanged",
+        "supported_by": [
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A4",
+        "impact": "unchanged",
+        "supported_by": [
+          "F3",
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A5",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A6",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A7",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A8",
+        "impact": "unchanged",
+        "supported_by": [
+          "F4",
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A9",
+        "impact": "unchanged",
+        "supported_by": [
+          "F5",
+          "F6"
+        ]
+      },
+      {
+        "id": "A10",
+        "impact": "unchanged",
+        "supported_by": [
+          "F5",
+          "F6"
+        ]
+      }
+    ],
+    "requires": [],
+    "possible_binding_changes": [
+      "Operator-visible behaviour changes without a configuration change: request bodies that stall or trickle past five minutes are cut off, while completed bodies, streamed answers and websocket sessions are not; anonymous catalog sync retries transient failures and logs each attempt; browser-OAuth authorize/token endpoints must use https except for loopback http, and token redirects are no longer followed."
+    ]
+  },
+  "questions": [],
+  "conclusion": {
+    "action": "reuse_contract",
+    "summary": "The accepted proposition remains appropriate for the current source. The changes since v0.0.16 harden request-body arrival, anonymous catalog recovery and dependency posture without changing the CLI, health, models, invalid-request, admin-authentication, console or metrics behaviour the contract covers. BT7 returned GO, full CI passes on the reviewed source, and a direct probe satisfied all ten accepted assertions."
+  },
+  "proposed": {
+    "by": "gateway-release-coordinator (owner-delegated)",
+    "at": "2026-12-12T04:20:04.000Z"
+  }
+}
