@@ -12,6 +12,16 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+### Changed
+
+- Bump `github.com/kayiik/llmgw-core` v0.0.8 to v0.0.9. Core v0.0.9
+  adds the opt-in `Config.RequestBodyTimeout` for its embeddable
+  `Engine`; zero remains the default, and the gateway does not mount
+  that Engine or configure the new field, so gateway request-body
+  handling is unchanged. Core's `llm-provider-auth` pin also moves to
+  v0.0.3, which the gateway already used. No operator action; no
+  configuration change.
+
 ## [0.0.17] - 2026-12-11
 
 ### Fixed
