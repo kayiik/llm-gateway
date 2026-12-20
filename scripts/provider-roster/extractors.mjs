@@ -77,6 +77,32 @@ function jsonSource(text) {
   });
 }
 
+// A directory revision combines the name and sign-up details in one cell.
+// Match only that layout. The key link and "no card" badge do not establish
+// anonymous access, and a native API guide is not a compatible endpoint.
+function joinedDirectoryRows(text, group) {
+  const quick = group === 'QUICKREF';
+  const column = quick ? 'Provider · sign-up · API key' : 'Provider · sign-up';
+  const limits = group === 'TRIAL' ? 'Free credit' : 'Free limits';
+  const url = 'OpenAI-compatible base URL';
+  const headers = quick ? [column, url] : [column, limits, 'Key models'];
+  return table(text, headers).map(row => {
+    if (Object.keys(row).length !== headers.length) throw new Error('schema_table_header');
+    const cell = row[column].match(/^\*\*(\[[^\]]+\]\(https:\/\/[^\s)]+\))\*\*<br><sub>(.+)<\/sub>$/);
+    if (!cell) throw new Error('schema_provider');
+    const [, provider, details] = cell;
+    if (!quick) return { Provider: provider, 'Sign-up': details, [limits]: row[limits], 'Key Models': row['Key models'] };
+    const keyLink = details.match(/ · (\[🔑&nbsp;Get&nbsp;key\]\(https:\/\/[^\s)]+\))$/);
+    if (!keyLink) throw new Error('schema_key_link');
+    const base = row[url];
+    if (!/^`https:\/\/[^\s`]+`$/.test(base) &&
+        !/^<sub>native API only — \[setup guide\]\(https:\/\/[^\s)]+\)<\/sub>$/.test(base)) {
+      throw new Error('schema_base_url');
+    }
+    return { Provider: provider, 'Base URL': base, 'Get API Key': keyLink[1] };
+  });
+}
+
 function readmeTables(text, variant) {
   const isNejib = variant === 'nejib';
   const block = name => isNejib
@@ -84,9 +110,12 @@ function readmeTables(text, variant) {
     : marked(text, `<!-- BEGIN_${name} -->`, `<!-- END_${name} -->`);
   const groups = isNejib ? [['PERMANENT', 'free_tier'], ['RENEWABLE', 'recurring_credit'], ['TRIAL', 'trial']]
     : [['PERMANENT_FREE', 'free_tier'], ['RENEWABLE', 'recurring_credit']];
+  const reference = block(isNejib ? 'QUICKREF' : 'QUICK_REF');
+  const joined = isNejib && reference.includes('Provider · sign-up · API key');
   const offers = new Map();
   for (const [group, offer] of groups) {
-    for (const row of table(block(group), ['Provider'])) {
+    const rows = joined ? joinedDirectoryRows(block(group), group) : table(block(group), ['Provider']);
+    for (const row of rows) {
       const name = key(row.Provider);
       if (offers.has(name)) throw new Error('schema_duplicate_provider');
       const rowOffer = classifyOffer(Object.entries(row).filter(([k]) => !['Provider', 'Get API Key', 'Key Models'].includes(k)).map(([, v]) => v).join(' '));
@@ -97,7 +126,8 @@ function readmeTables(text, variant) {
           .map(([k, v]) => `${k}: ${plainText(v)}`) });
     }
   }
-  const rows = table(block(isNejib ? 'QUICKREF' : 'QUICK_REF'), ['Provider', 'Base URL', 'Get API Key']);
+  const rows = joined ? joinedDirectoryRows(reference, 'QUICKREF')
+    : table(reference, ['Provider', 'Base URL', 'Get API Key']);
   return rows.map(row => {
     const details = offers.get(key(row.Provider));
     if (!details) throw new Error('schema_unmatched_provider');
