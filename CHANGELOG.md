@@ -12,6 +12,26 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+## [0.0.19]
+
+### Changed
+
+- Gateway snapshots now include an offline deadline bounded by the issuing
+  project key's expiration. Existing state, configuration and keys carry over.
+- The provider directory reader supports combined signup and key columns.
+  Stale inputs now produce explicit warnings. Transient source reads have a
+  bounded retry.
+
+### SDK migration
+
+- [Node.js, Python and Go clients](sdk/README.md) ship separately. Refresh
+  cached grants online after upgrading. Explicit gateway denials revoke the
+  local grant. A grant lasts at most 24 hours and permits up to 32 direct
+  attempts. Stricter limits and destination filters are available.
+- SDKs no longer replay ambiguous inference failures. To select direct mode
+  when a reverse proxy reports an outage, explicitly enable the unauthenticated
+  health check and configure its decision callback.
+
 ## [0.0.18] - 2026-12-11
 
 ### Changed
@@ -364,7 +384,8 @@ release dates and the
 than version numbers. See
 [Compatibility and upgrading](docs/UPGRADING.md#moving-an-existing-installation).
 
-[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.12...HEAD
+[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.19...HEAD
+[0.0.19]: https://github.com/kayiik/llm-gateway/compare/v0.0.18...v0.0.19
 [0.0.12]: https://github.com/kayiik/llm-gateway/compare/v0.0.11...v0.0.12
 [0.0.11]: https://github.com/kayiik/llm-gateway/compare/v0.0.10...v0.0.11
 [0.0.10]: https://github.com/kayiik/llm-gateway/compare/v0.0.9...v0.0.10

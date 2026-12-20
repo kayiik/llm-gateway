@@ -1,14 +1,19 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "llmgw-client"
-version = "0.1.0rc1"
-description = "Gateway-first JSON client with local fallback"
+version = "0.1.0"
+description = "Gateway-first JSON and text streaming with key-scoped offline fallback"
 requires-python = ">=3.10"
 license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
+
+[project.urls]
+Repository = "https://github.com/kayiik/llm-gateway"
+Documentation = "https://github.com/kayiik/llm-gateway/blob/main/sdk/README.md"
 
 [tool.setuptools.packages.find]
 include = ["llmgw_client*"]

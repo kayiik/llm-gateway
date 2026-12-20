@@ -2,14 +2,26 @@
 
 The source clients under `node/`, `python/`, and `go/` implement bounded JSON
 calls and SSE text streaming from the [SDK design](../docs/SDK_DESIGN.md).
-They are not published packages. Node.js requires 20+, Python requires 3.10+,
-and Go uses its own module under `go/`.
+Node.js requires 20+, Python requires 3.10+, and Go requires 1.23+.
 
-For a local source checkout, install Node.js with `npm install ./sdk/node`
-or Python with `python -m pip install ./sdk/python` from the repository root.
-The Go package is a nested module at `sdk/go`; its import path becomes
-available to other modules after a corresponding module release tag. Package
-manifests remain preview/private until that release is chosen.
+## Install a release
+
+Choose the SDK release on the [releases page](https://github.com/kayiik/llm-gateway/releases).
+SDK tags have the form `sdk/go/vX.Y.Z`. Their version is independent of the
+gateway binary version. Verify each downloaded archive against the release's
+`SHA256SUMS` before installing. Replace `X.Y.Z` with the selected SDK version.
+
+| Runtime | Install | Import |
+| --- | --- | --- |
+| Node.js | `npm install ./kayiik-llmgw-client-X.Y.Z.tgz` | `import { Client } from "@kayiik/llmgw-client"` |
+| Python | `python -m pip install ./llmgw_client-X.Y.Z-py3-none-any.whl` | `from llmgw_client import Client` |
+| Go | `go get github.com/kayiik/llm-gateway/sdk/go@vX.Y.Z` | `import llmgwclient "github.com/kayiik/llm-gateway/sdk/go"` |
+
+For a local checkout use `npm install ./sdk/node` or
+`python -m pip install ./sdk/python` at the repository root.
+The Go client is a nested module in `sdk/go`.
+
+## Connect to the gateway
 
 1. In the administrator console, create a project key and select **Allow offline
    access**. Configure a named route and connect API-key providers with explicit
