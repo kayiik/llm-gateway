@@ -1,0 +1,397 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "change",
+  "contract": {
+    "digest": "da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f"
+  },
+  "authoring_provenance": {
+    "status": "not_available",
+    "reason": "No retained authoring record was selected."
+  },
+  "sources": [
+    {
+      "source_id": "primary",
+      "status": "established",
+      "repository_identity": "https://github.com/kayiik/llm-gateway.git",
+      "base_ref": "1493ff9260d282ea6fb1c1a94a7953d10f2cacef",
+      "base_commit": "1493ff9260d282ea6fb1c1a94a7953d10f2cacef",
+      "merge_base": "1493ff9260d282ea6fb1c1a94a7953d10f2cacef",
+      "head_commit": "678d075ae1fa22313d3c489109498a716451c104",
+      "head_tree": "4ef6f8ea707b7e7d54796bdf47edc7aab55809e8",
+      "reviewed_source_digest": "9f88faf7e7261080fe6c87aabb39f5517b28bf1cb7f188aaa0c2c56e0451d296",
+      "changed_paths": [
+        {
+          "status": "modified",
+          "path": "CHANGELOG.md",
+          "old_blob": "b899363644dfa4e7dfca19ebda4518906790a611",
+          "new_blob": "d68a1716849a079c25624ad98410f4b7723f2ffa"
+        },
+        {
+          "status": "modified",
+          "path": "docs/SDK_DESIGN.md",
+          "old_blob": "d7040ed078afb38736908019f65ea42742448c48",
+          "new_blob": "938451cc2323070f2a14638798e2278e07f03db1"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/client_snapshot_test.go",
+          "old_blob": "0887b1d9be9287b9b2e88680facd3f40fb167c3f",
+          "new_blob": "ed5c853b399f222994c50bf5cd20447c1cd86ab5"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/client_snapshot.go",
+          "old_blob": "61df491ef3f15cb62077960996dff5e3a2e7d310",
+          "new_blob": "957592ecbd8957dbac357a1be6e67d7a07a113d4"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/config/keys.go",
+          "old_blob": "c760c87d378660ae08149e722b44fd07c3a998db",
+          "new_blob": "8f9bdb58c23bf56f8603b5e1ca7c0513e6c0591b"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/keys.go",
+          "old_blob": "297210c32386b46a480dab36b252b07a7a4b8dd0",
+          "new_blob": "d9146450935a03c2d32a24b54417473c6f1825f9"
+        },
+        {
+          "status": "modified",
+          "path": "README.md",
+          "old_blob": "b73ee1852fdedc40ee73c89bfb61979e9ba4ebd8",
+          "new_blob": "ae7292f9bcf0006d867924a761ad7800edae9266"
+        },
+        {
+          "status": "modified",
+          "path": "scripts/provider-roster/build.mjs",
+          "old_blob": "36b694a6316f0746f54379d96b90e1246c62c290",
+          "new_blob": "3e302de5bc6b7d68b9bac20feaedabdf2417aa28"
+        },
+        {
+          "status": "modified",
+          "path": "scripts/provider-roster/extractors.mjs",
+          "old_blob": "9e21983ec01e551621b82f8a0b4dea9587b0e227",
+          "new_blob": "765f4b278d061545a679fd0a43a3a0c96b609fad"
+        },
+        {
+          "status": "modified",
+          "path": "scripts/provider-roster/pipeline.mjs",
+          "old_blob": "e4227cf7bd43b9830c6e13f0d73d7a2030d37abc",
+          "new_blob": "1b868f0c4ba1e91dff862a4df4381ec87f100dc7"
+        },
+        {
+          "status": "modified",
+          "path": "scripts/provider-roster/roster.test.mjs",
+          "old_blob": "8770b0848dd6bca3f2ab98735b5fa5132744c85e",
+          "new_blob": "499df6308455e07aaaec7b666bf7d88cc862c206"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/go/client_test.go",
+          "old_blob": "633315524bc76f9393cec704c6727ecb0d32006b",
+          "new_blob": "461728c28698cf60cd729f39ff197a5d19c0b5fa"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/go/client.go",
+          "old_blob": "386a505cd2e090d7b6c6aacae783b1282d621f8c",
+          "new_blob": "2ad58a6a46febe2628f7f85ed8409c565f1d8e19"
+        },
+        {
+          "status": "added",
+          "path": "sdk/go/LICENSE",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+        },
+        {
+          "status": "added",
+          "path": "sdk/go/NOTICE",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "ec6c0234ddc296ac117a541b4d5d4fc08198358d"
+        },
+        {
+          "status": "added",
+          "path": "sdk/go/offline_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "f61a4a47e1728a83c89c248fd1b78642ebe6cec2"
+        },
+        {
+          "status": "added",
+          "path": "sdk/go/offline.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "a5d040f3ae1765d89b6a1f6f22a4fb382fd23c98"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/go/stream.go",
+          "old_blob": "8a1ac02f63e79b261b766d0041b9a16f4ae01787",
+          "new_blob": "9246ebac41fa9ea2ecc147cd04dcbc398bc6637d"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/node/index.d.mts",
+          "old_blob": "c36bbc921bd39f07baf9229258b294c832375dfe",
+          "new_blob": "132ea2b4cc69e3f5048578313b9d271202d4d561"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/node/index.mjs",
+          "old_blob": "b446d4abb5d781a23e972ca0ab7c1f14faf98580",
+          "new_blob": "50dd10d016e0a021319d0935d1a0862355a07071"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/node/index.test.mjs",
+          "old_blob": "3b75f0d21ccb18d005b3f06e76c1720efee3e56b",
+          "new_blob": "8430b1b3b3ff055b99fdaa9f9207e83fbf9951c1"
+        },
+        {
+          "status": "added",
+          "path": "sdk/node/LICENSE",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+        },
+        {
+          "status": "added",
+          "path": "sdk/node/NOTICE",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "ec6c0234ddc296ac117a541b4d5d4fc08198358d"
+        },
+        {
+          "status": "added",
+          "path": "sdk/node/offline.mjs",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "d14016bead54cceed706f017b8b258a95a45f136"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/node/package.json",
+          "old_blob": "1ebf497a6ca4221b5962af01e9d6d2e142241d21",
+          "new_blob": "3bd9684255631389fe4b828b51ade78740861aa3"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/node/README.md",
+          "old_blob": "f84e825f3524ce8f29ebcf45f93945e5512754e2",
+          "new_blob": "331c67e29f3bf79db2dacd7ae0235b4a16b9c775"
+        },
+        {
+          "status": "added",
+          "path": "sdk/python/LICENSE",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/python/llmgw_client/__init__.py",
+          "old_blob": "ab0d5a6069b71b654496f1ac6909353ea1d28c9a",
+          "new_blob": "12aa31ac1e8c6a371471062e4213419b7ba246ae"
+        },
+        {
+          "status": "added",
+          "path": "sdk/python/llmgw_client/_offline.py",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "407817d45668be5ae6d9db270d2d3f61827e4cd9"
+        },
+        {
+          "status": "added",
+          "path": "sdk/python/NOTICE",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "ec6c0234ddc296ac117a541b4d5d4fc08198358d"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/python/pyproject.toml",
+          "old_blob": "817b19af2255cd0730ac2b791e9574ab5102df5c",
+          "new_blob": "7fbc1d00acde46194a59eff0f8c9702520dab46e"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/python/README.md",
+          "old_blob": "2f1cd92c8a9ce7b0e3d73e389956a0c78eae116d",
+          "new_blob": "1776b77be8904fd342e3bc73f01040e01aaf0afd"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/python/test_client.py",
+          "old_blob": "a89eba9681f6d41ac5caca3168385bb8412f1c7d",
+          "new_blob": "4e24bd9dd13ae3cbe19d9efff1861f522efbde64"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/python/test_stream.py",
+          "old_blob": "308079aa12d80d29b267639be28580239a79a639",
+          "new_blob": "6559e7159d03c06432968e60aa3f1973fc23f20b"
+        },
+        {
+          "status": "modified",
+          "path": "sdk/README.md",
+          "old_blob": "fbafc2ae9152f6a9b7e5883d8f3eff2596b930c8",
+          "new_blob": "47dba6c9a13c5e53a3c3057546a6509b998999e5"
+        }
+      ]
+    }
+  ],
+  "facts": [
+    {
+      "id": "F1",
+      "claim": "The reviewed release tree adds snapshot and target deadlines bounded by project key expiration, projects that expiration into the authenticated principal, handles provider directory changes and transient reads, and updates SDK source, packaging and documentation. The gateway CLI, HTTP routes exercised by the gateway contract, console and release pipeline did not change since the preceding gateway review.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/api/client_snapshot.go, go/internal/config/keys.go, go/internal/iam/keys.go, scripts/provider-roster, sdk",
+        "method": "git diff --name-only 1493ff9..7be7a98 and exact tree comparison to the packaging pull request"
+      }
+    },
+    {
+      "id": "F2",
+      "claim": "The candidate passed gateway build, vet, staticcheck, tests and vulnerability checks. The console passed its clean install, audit, lint, 285 tests and embedded distribution comparison. Seven CI jobs and Pages validation passed on the packaging pull request.",
+      "status": "observed",
+      "evidence": {
+        "source": "https://github.com/kayiik/llm-gateway/actions/runs/50675277096",
+        "method": "Run the repository pre-push gates and inspect GitHub CI for the reviewed tree."
+      }
+    },
+    {
+      "id": "F3",
+      "claim": "A process built from the candidate satisfied each of the ten CLI and HTTP assertions in the accepted gateway contract on isolated loopback with unauthenticated inference enabled. The protected administration endpoint remained private.",
+      "status": "observed",
+      "evidence": {
+        "source": ".release-harness/accepted/da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f.contract.json",
+        "method": "Build the gateway from go/cmd/llmgw. Start it with a fresh state directory on isolated loopback. Check each CLI exit, HTTP status and response substring in the accepted contract."
+      }
+    },
+    {
+      "id": "F4",
+      "claim": "The source clients and tests retain JSON and text-stream cases across Chat, Responses and Messages. Direct use now has an expiry and attempt limit. A gateway authorization denial invalidates an existing grant. An outage callback can evaluate a separate opt-in health probe but cannot replay a completed inference POST.",
+      "status": "observed",
+      "evidence": {
+        "source": "sdk/go, sdk/node, sdk/python",
+        "method": "Compare the client implementations and run the Node, Python and Go test suites. Node passed 15 tests and Python passed 18. Go passed with the race detector."
+      }
+    },
+    {
+      "id": "F5",
+      "claim": "Gateway snapshot tests cover denied offline access, project and key scoping and omitted unsupported targets. All three clients primed their local state from the actual gateway handler, then completed direct JSON and converted SSE against synthetic upstreams with that handler offline.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/api/client_snapshot_test.go",
+        "method": "In go, run go test ./internal/api and LLMGW_SDK_E2E=1 go test ./internal/api -run ^TestClientSnapshotHTTPProvidesUsableDirectConnection$ -count=1."
+      }
+    },
+    {
+      "id": "F6",
+      "claim": "Independent consumer checks installed the Node archive, Python wheel and Go source archive, confirmed the configured deadline, and checked inference before and after stopping a gateway process. A separate project key denied a snapshot refresh and produced zero upstream requests after the gateway stopped.",
+      "status": "observed",
+      "evidence": {
+        "source": "sdk/README.md, sdk/node/package.json, sdk/python/pyproject.toml, sdk/go/go.mod",
+        "method": "Install clean archives, prime two key-scoped caches per SDK against loopback, revoke one offline grant, refresh, stop the gateway, and compare synthetic upstream counts for JSON and streaming."
+      }
+    }
+  ],
+  "impact": {
+    "assertions": [
+      {
+        "id": "A1",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A2",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A3",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A4",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A5",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A6",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A7",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A8",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A9",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      },
+      {
+        "id": "A10",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F2",
+          "F3"
+        ]
+      }
+    ],
+    "requires": [],
+    "possible_binding_changes": []
+  },
+  "questions": [],
+  "conclusion": {
+    "action": "reuse_contract",
+    "summary": "The ten accepted gateway assertions remain appropriate for the reviewed source. The CLI, health, public models, error shapes, administrator denial, embedded console and protected metrics remain covered. The new deadline and the provider directory changes affect separate paths. The existing assertions make no wider claim about SDK grants or live providers."
+  },
+  "proposed": {
+    "by": "agent-session",
+    "at": "2026-12-20T20:31:15.993Z"
+  }
+}

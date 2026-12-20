@@ -1,0 +1,693 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "change",
+  "contract": {
+    "digest": "944313290bbd2da2f8c2ae10ab118f873fc45aeb02ea6a8612c39c66deaff555"
+  },
+  "authoring_provenance": {
+    "status": "not_available",
+    "reason": "No retained authoring record was selected."
+  },
+  "sources": [
+    {
+      "source_id": "primary",
+      "status": "established",
+      "repository_identity": "https://github.com/kayiik/llm-gateway.git",
+      "base_ref": "dd5d6c1efd3fa6d455379180dc8fc89c96ba6b0b",
+      "base_commit": "dd5d6c1efd3fa6d455379180dc8fc89c96ba6b0b",
+      "merge_base": "dd5d6c1efd3fa6d455379180dc8fc89c96ba6b0b",
+      "head_commit": "678d075ae1fa22313d3c489109498a716451c104",
+      "head_tree": "4ef6f8ea707b7e7d54796bdf47edc7aab55809e8",
+      "reviewed_source_digest": "9f88faf7e7261080fe6c87aabb39f5517b28bf1cb7f188aaa0c2c56e0451d296",
+      "changed_paths": [
+        {
+          "status": "added",
+          "path": ".github/ISSUE_TEMPLATE/feature_request.yml",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "937c318bcd1cfd116d21ea28489de74e05f0b780"
+        },
+        {
+          "status": "modified",
+          "path": ".github/workflows/ci.yml",
+          "old_blob": "f8d5cbc50d53637f253260862cabea4846083c8d",
+          "new_blob": "538034e8ef315eacd29ae477dfa1f699d518d277"
+        },
+        {
+          "status": "modified",
+          "path": ".github/workflows/live-acceptance.yml",
+          "old_blob": "fc07251af370558aac66f0bf9083b918ae282f3b",
+          "new_blob": "2c15bca200ee6a7674610bdb5835ef24676bddb6"
+        },
+        {
+          "status": "modified",
+          "path": ".github/workflows/provider-roster.yml",
+          "old_blob": "296a60028d90f56f93abe941a972b54d81f4e91f",
+          "new_blob": "eba696497de490a600b4adfd8a8f722b0d4a57ef"
+        },
+        {
+          "status": "modified",
+          "path": ".github/workflows/release.yml",
+          "old_blob": "b5fc73f37d9791d50da306f90f42b344936fcb9a",
+          "new_blob": "47c427d0a6cc3dffcc14f9ffa79acf14cdf3f8ee"
+        },
+        {
+          "status": "added",
+          "path": "CHANGELOG.md",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "d68a1716849a079c25624ad98410f4b7723f2ffa"
+        },
+        {
+          "status": "modified",
+          "path": "deploy/.env.example",
+          "old_blob": "6f8bb3a182eb533ffa5481872c6e2cddece400a4",
+          "new_blob": "19a1a7a2edda8c8cdb56f2d5d3770b95a7f458ad"
+        },
+        {
+          "status": "modified",
+          "path": "deploy/docker-compose.prod.yml",
+          "old_blob": "54b6eff3c0460483c85427a6529ce17dd6e16562",
+          "new_blob": "193b315842b3b472792cc9cf641d8d22f4a0450e"
+        },
+        {
+          "status": "modified",
+          "path": "docker-compose.yml",
+          "old_blob": "5574396e8886f0c95930a843c5b6775cd28e8507",
+          "new_blob": "7593338f54b308003ba58710305c5790f384ceb6"
+        },
+        {
+          "status": "modified",
+          "path": "docs/API.md",
+          "old_blob": "bbcb296a7f37018539b2344c3a594253b3d6f431",
+          "new_blob": "3da3280da88d4a2ad28b401ba3a9e2edf9989117"
+        },
+        {
+          "status": "modified",
+          "path": "docs/ARCHITECTURE.md",
+          "old_blob": "e3f3032d17430dd6e66523f468e3e372bbf98be5",
+          "new_blob": "8cf201516a9040a3f7e2ac3c810ea6c2b111f807"
+        },
+        {
+          "status": "modified",
+          "path": "docs/CONFIGURATION.md",
+          "old_blob": "968ce079b8d9c17f141c13d7832b42c380fb881d",
+          "new_blob": "92f4706964981b56cea119aceec57e05004a500a"
+        },
+        {
+          "status": "modified",
+          "path": "docs/MULTI_USER.md",
+          "old_blob": "73acfa39977993b055d0c268207110fb534e8dae",
+          "new_blob": "22d3699bd9efdb580111ad2e0272be482c0bc4cf"
+        },
+        {
+          "status": "modified",
+          "path": "docs/PROVIDERS.md",
+          "old_blob": "4619babf2aed7d8adaae32bbc66385b434fb977b",
+          "new_blob": "08debefff74853e185cf25bd99df999a83a83328"
+        },
+        {
+          "status": "modified",
+          "path": "docs/SDK_DESIGN.md",
+          "old_blob": "d7040ed078afb38736908019f65ea42742448c48",
+          "new_blob": "938451cc2323070f2a14638798e2278e07f03db1"
+        },
+        {
+          "status": "modified",
+          "path": "docs/TESTING.md",
+          "old_blob": "b4b64a517eaa06bb087655a92a65de28f7863644",
+          "new_blob": "bbca21a9e6e939b6796be5fa390a16829fbfae72"
+        },
+        {
+          "status": "modified",
+          "path": "docs/UPGRADING.md",
+          "old_blob": "354bf6a3e93384ec2eb322514703ee6d56ad34ce",
+          "new_blob": "ffdb95585192b01bc5eae2ed65f35f9df5ca20f9"
+        },
+        {
+          "status": "modified",
+          "path": "go/cmd/llmgw/main.go",
+          "old_blob": "eebd7054dc6034528fd732e78d8cccc29b20e2a5",
+          "new_blob": "8a78f0d31f4fb2f9e59421e57c04a78dad85599b"
+        },
+        {
+          "status": "modified",
+          "path": "go/Dockerfile",
+          "old_blob": "7c9c25a4539f433eb5aeb3c586a5dcbd00925225",
+          "new_blob": "cf603e2393b3bb4f6a97b8a6886deed28472a026"
+        },
+        {
+          "status": "modified",
+          "path": "go/go.mod",
+          "old_blob": "0a2d1ca02fac2ea79f36ef0b5fdff08566a671d8",
+          "new_blob": "bdff67f9dcecf7256c5de185e8d5fc4bf4c7caf8"
+        },
+        {
+          "status": "modified",
+          "path": "go/go.sum",
+          "old_blob": "16a3a1ea3457214c8f07ce2972d037c6142398a8",
+          "new_blob": "9a6dfbc8ef8348b70bea3db12aae8e0cbe0ac343"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/adaptation_fidelity_contract_test.go",
+          "old_blob": "f4fc0779971c658c1fcf1b7837ead1ef6ca0956d",
+          "new_blob": "a8954a6e50d82e456c6af24e3aceac6f6ef65925"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/alerts.go",
+          "old_blob": "37a811c4311a1f97c8c94a6ad48e49005fe8c354",
+          "new_blob": "5f151b3b0c8f1f2132233598fc1521d9f8f3b5f6"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/anonymous_provider_automation_test.go",
+          "old_blob": "d8c7183bfc57b7224e733f46b19dbd6bfe0c8462",
+          "new_blob": "6e4823aca90be9d12058d562218957b6a4e47544"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/anonymous_provider_automation.go",
+          "old_blob": "8f33f0d09945eff78205300d1c0c436334404d55",
+          "new_blob": "2c0b61538aa49cb72f2e785515296944a2873d98"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/anthropic_errors_test.go",
+          "old_blob": "6923fe53003976123a6b9b2ff2000c685e5ad7bb",
+          "new_blob": "330856fb8eca6fdcf8d3d07dea2400c2d0d24c99"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/anthropic_stream_test.go",
+          "old_blob": "a10563154eb59db825c3ba88bd792d18e8dbff61",
+          "new_blob": "1ec36792e5c85ab9d1edb50bc9c44067c019b890"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/anthropic_test.go",
+          "old_blob": "28b3812509e2666c94132c25bdfabb575dbfc134",
+          "new_blob": "ef437e258f813d806a79144071402db8bf2e4848"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/audit.go",
+          "old_blob": "4057b294eddc3070b13e6f204e45bcf6afe779ce",
+          "new_blob": "b54420e304d293a4f9b3daa48d17cc796da24dd6"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/api/auth_fail_closed_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "91a62aa55a7b9a0be6d7005e5b1f21730e33cb59"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/auth.go",
+          "old_blob": "7cc61a2c6bd41e7787ead8c4cd3d06bdffe76bf7",
+          "new_blob": "b2d8944fd7446ac30da662e1bac828832dbdf7c1"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/body_limit_test.go",
+          "old_blob": "dd5c9b7e37e02fba6ee4369602020ff183bce854",
+          "new_blob": "b29e79cde7d7af393052db6c6df7b698be13b946"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/body_limit.go",
+          "old_blob": "a454ec70f6f250eb76e8888d1374c97fd682b856",
+          "new_blob": "f24cfab0adf796c605faae5d4fb33f4b1fe49438"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/caller_test.go",
+          "old_blob": "a763bbc65be51faeda4e165c790e52c16691d3e5",
+          "new_blob": "1fef423aa59e79e33352ee70558d287c84a16cab"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/characterization_test.go",
+          "old_blob": "e905522107c948092dc2bd3326e6509fad67dafe",
+          "new_blob": "3cba8dbebdda814dcae1d4e4430c00c6e22372e8"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/chat_fields_test.go",
+          "old_blob": "46aa76711e8ebfea8f6998e40b92b5d257882e68",
+          "new_blob": "a2739cd71b8c60db8aee25535789ce784c132d7a"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/chat_tool_finish_test.go",
+          "old_blob": "a9cc48057906a90a00b3bb592ce8c70a02a9e2ab",
+          "new_blob": "e14c6ec6fa4daa89f94ddd9ade6f849dba9edfde"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/cli_contract_test.go",
+          "old_blob": "e4e13801e8ff31abd2b7f2986350e4b107d27ea1",
+          "new_blob": "b42a7953c897046e204663c30cead4dc69d945bc"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/client_snapshot_test.go",
+          "old_blob": "0887b1d9be9287b9b2e88680facd3f40fb167c3f",
+          "new_blob": "ed5c853b399f222994c50bf5cd20447c1cd86ab5"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/client_snapshot.go",
+          "old_blob": "61df491ef3f15cb62077960996dff5e3a2e7d310",
+          "new_blob": "957592ecbd8957dbac357a1be6e67d7a07a113d4"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/conversation_stream_test.go",
+          "old_blob": "edfd9a85420491f59c64e46224040a71b7aed816",
+          "new_blob": "404aa037860c3cf781ede24aec98f21a95b06bfa"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/extensions_test.go",
+          "old_blob": "58dadf52832c77fa3b6d37617e27d88e611f6904",
+          "new_blob": "4a7fb35f69a549f7407588e7da874a539ed3387e"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/api/fixture_posture_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "c61a9a1401df318fd00f4a964ea5f42e44bb93f1"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/iam.go",
+          "old_blob": "9a9260a73507b50395d1a96d8cd3e82c7918dcf5",
+          "new_blob": "2ef5a3fed9f90f687dd045bcb97e171434692ce9"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/limits.go",
+          "old_blob": "c035e04a1a99a951debac2dd000acc626c412fba",
+          "new_blob": "329d6f33b044e221be7c16976be20d006c8316af"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/load_benchmark_test.go",
+          "old_blob": "82639ed83d8443fe57702bd9fd701a071c04e535",
+          "new_blob": "30c39cdc4d0ff6551a5be6038f0cdd16704aa947"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/local_mode_test.go",
+          "old_blob": "c6ef57c310dba12941d40110c9b1ac76e3caac3d",
+          "new_blob": "43db293993a8bd5888aca301f33bf484c4c900b3"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/logging.go",
+          "old_blob": "3ea52a2bc398d804450ce7f918adbe73bcc0708f",
+          "new_blob": "9bd6f70bf699dfec40a579fdef432236a78f8e32"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/native_policy_integration_test.go",
+          "old_blob": "04401366f3274533aaf68c66135de63bd3f0ecdb",
+          "new_blob": "3855f6c0a9a2b35242d52dd92583109d655fa293"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/openai_test.go",
+          "old_blob": "3963b803720bb31ad9c974d67cd4c5482025f325",
+          "new_blob": "6de3d8bb3469dc178420b76b3393681508989c5e"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/api/project_delete_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "8c8dd08bb75d603a6ad41234cb732fe526c46eee"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/qualification_policy_test.go",
+          "old_blob": "7087d9ea272047179c2a88df59bee5e8a1e120ab",
+          "new_blob": "78a4b3db1c2c33b0e04e389d391866faac6b55cc"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/realtime_test.go",
+          "old_blob": "065b37b52032cf8950430c2a4424310b13131b32",
+          "new_blob": "b8c2cff13a2152d531867b12e79868a44c004eaa"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/security_headers_test.go",
+          "old_blob": "dfd5fb5e891a4cd112862f4df9fea973a831c26a",
+          "new_blob": "a8e58a7daa3abf7724e3f6bb0c0f3747e335c17c"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/server.go",
+          "old_blob": "1197393a6e63e873b0587d1ef4f79b46ddf25fda",
+          "new_blob": "59bf04876b263afc1fd9c5a0ff890a6565aff1d2"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/shared_upstream_test.go",
+          "old_blob": "3ea5eb3e75974e9683bb93b6f3064458217fa6dc",
+          "new_blob": "44d3cada2666594cc47e69bb007147ecaa7e510e"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/stage2_responses_terminal_test.go",
+          "old_blob": "1a9c99bd19da7a23e6ee2ad728b96b1098b369b5",
+          "new_blob": "c3b9ffbf58ae84e1e20eb05a18772e432c0831a1"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/static_key_data_plane_test.go",
+          "old_blob": "6838ae24cde2c508c50fbfd88f61b6187347a8c4",
+          "new_blob": "4c264ed4031f66de4cc8fee36b55b40f4d91d772"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/vendor_fields_test.go",
+          "old_blob": "f3899b34df8c586341b0ded1f60896ab88fbee4c",
+          "new_blob": "497002da1150fe45feec8a99bc4217ead63dbde6"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/architecture/release_workflow_test.go",
+          "old_blob": "3617c55a7495283b86e4b925a60fea3a125af2ee",
+          "new_blob": "c4598c1840cf1d1bb19d6e7d55ba31c6cc0e7e5c"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/config/config_test.go",
+          "old_blob": "c8044e481d91ed932701ccf27d3ed6dd53a92054",
+          "new_blob": "9feb027d4a49a8202fd442d63af5b1737b81b153"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/config/config.go",
+          "old_blob": "ecc8ba66a971c8602f807ea2f4b30e3a24249f98",
+          "new_blob": "d6e59ade7ec6af18e3d7cb80af638c512b379c43"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/config/keys.go",
+          "old_blob": "c760c87d378660ae08149e722b44fd07c3a998db",
+          "new_blob": "8f9bdb58c23bf56f8603b5e1ca7c0513e6c0591b"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/alerts.go",
+          "old_blob": "f2fb8206cd4943e2f3612bd9663b210187a2e67f",
+          "new_blob": "0e11c442efbf6429438ee434a28e08d2e62b00c4"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/anonymous_provider_automation_test.go",
+          "old_blob": "75994ffd29a54f82db54b856743c72e6ee0adb80",
+          "new_blob": "0e90be61e71297defcbff35767a4c4fd5bad3c23"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/anonymous_provider_automation.go",
+          "old_blob": "3a50211db815f08673a2e739ebcc7800d3e64ad8",
+          "new_blob": "d556ef4caf9d71cfef802bac462425fdce7393d6"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/audit.go",
+          "old_blob": "3d045705ae187eea8f698a3c2b2ad1ebb951bfa5",
+          "new_blob": "3e9e642ba7ff063444b0bfedebd4ef8509870fdf"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/credential_bindings.go",
+          "old_blob": "41d5e53d64fa5cb6c3c586f5269bee68f2f823bb",
+          "new_blob": "a54bf325a72ef031d0942470d497d63291bfdebf"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/key_list.go",
+          "old_blob": "b67d3402a880b74461ae6c72c2e9a0a31a1e9148",
+          "new_blob": "fbaf9d04cd7a9415e211598596bf23040fc0741b"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/keys.go",
+          "old_blob": "c4ce05be0ce02db6177775fad6bfe39579fa893b",
+          "new_blob": "d9146450935a03c2d32a24b54417473c6f1825f9"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/limits.go",
+          "old_blob": "b6995c9f39d858e0d771e26cc077bd839075af5a",
+          "new_blob": "b0ced6040297454a593fdb8d8021f227cdf3ae09"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/migration_test.go",
+          "old_blob": "8b222e375c790f559d227d741a8605834249ce9a",
+          "new_blob": "1c279242d63704571d0eaeaf51010fdf0eed19dd"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/migration.go",
+          "old_blob": "1253b2e2e9cacabdbbb47ce13fcc64ff520d996e",
+          "new_blob": "2fe4bdc257f99008b3160df2ef461b67f10304a8"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/principal_list.go",
+          "old_blob": "3a506f0446008fbad5988c09fffe3b9fd13b97c3",
+          "new_blob": "b82a1e2a75b93418ca2a803274ca5809bcd0c6d4"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/project_policy.go",
+          "old_blob": "3eb0fa25a301605b7158a2a331b54a42ee6d8151",
+          "new_blob": "07e6dd02633b9a7baf0162a9c87a500bbd3aeaeb"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/iam/project_removal_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "ae142edaa1c09bd8240493058fe22872dbfd7268"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/quota.go",
+          "old_blob": "b15aff1d6e518dd3d5121164268895a9ba093615",
+          "new_blob": "7c4c310bf53b42a4b592d424fea144ce481bbf22"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/repository.go",
+          "old_blob": "899877c2363b5dadd8d31d34959fbfa337ac805d",
+          "new_blob": "1c001f3036eba5dedd2999dad1d80d61793c43a3"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/schema.go",
+          "old_blob": "c016dde29a80223a58290f9b2b6ee6bacb3014ee",
+          "new_blob": "bd7a69e77b1cb2d5433d188944bda840cb38f6f7"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/store_test.go",
+          "old_blob": "3980809f2c3015697d727b27ff62c3fbb9e01449",
+          "new_blob": "af5c027a5e9ec3cbe53d4f33c9000bef41347106"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/usage_events.go",
+          "old_blob": "fe835ebc83ac18a03f4db0ea6089e5e789d635fd",
+          "new_blob": "94ae9fd0e18990d1a066450d7b31904aaf9fe7a8"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/iam/usage.go",
+          "old_blob": "076d377c08f981f8ba81b72167c6ee0845a813f3",
+          "new_blob": "f4ce7cd853e66a966c5fc5bd7c3386bff513853c"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/providers/anonymous_catalog_retry_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "729c1f75a4fa629ad84f3fe3b7ce0d9c4b02072a"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/providers/provider_orchestrator_test.go",
+          "old_blob": "5fb897a57bfe277be0796fce139306cfa9f047d9",
+          "new_blob": "784484ede0b228487910ccdbdc299a330d51671a"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/providers/provider_orchestrator.go",
+          "old_blob": "f0fe7bc275d1845215a8bd01e68f75a21d5cff49",
+          "new_blob": "251fc76d4e5347cbbf6483cfd51d3b1f498d3c34"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/providers/runtime.go",
+          "old_blob": "48567937c01c8c87c043b722039157470655b604",
+          "new_blob": "a8282f8f88aecf164fc05dc23e84020e3a029546"
+        },
+        {
+          "status": "renamed",
+          "path": "go/internal/web/console/dist/assets/index-C_i6kcZX.js",
+          "old_blob": "5bc8aef9c3030198b5e8fa8f246d07423633b8ab",
+          "new_blob": "6a8ffa85f0960457e9c50d8f7b04b3e19586559f"
+        },
+        {
+          "status": "modified",
+          "path": "README.md",
+          "old_blob": "3181c5252f177a52c553457e985955bea0173e38",
+          "new_blob": "ae7292f9bcf0006d867924a761ad7800edae9266"
+        },
+        {
+          "status": "modified",
+          "path": "SECURITY.md",
+          "old_blob": "373cc36673ac80491f2fd5bf35d17791cb8a20a3",
+          "new_blob": "2b4d54d3457dcd6854acc08266b54cd1edd3ca82"
+        }
+      ]
+    }
+  ],
+  "facts": [
+    {
+      "id": "F1",
+      "claim": "The reviewed release tree adds snapshot and target deadlines bounded by project key expiration, projects that expiration into the authenticated principal, handles provider directory changes and transient reads, and updates SDK source, packaging and documentation. The gateway CLI, HTTP routes exercised by the gateway contract, console and release pipeline did not change since the preceding gateway review.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/api/client_snapshot.go, go/internal/config/keys.go, go/internal/iam/keys.go, scripts/provider-roster, sdk",
+        "method": "git diff --name-only 1493ff9..7be7a98 and exact tree comparison to the packaging pull request"
+      }
+    },
+    {
+      "id": "F2",
+      "claim": "The candidate passed gateway build, vet, staticcheck, tests and vulnerability checks. The console passed its clean install, audit, lint, 285 tests and embedded distribution comparison. Seven CI jobs and Pages validation passed on the packaging pull request.",
+      "status": "observed",
+      "evidence": {
+        "source": "https://github.com/kayiik/llm-gateway/actions/runs/50675277096",
+        "method": "Run the repository pre-push gates and inspect GitHub CI for the reviewed tree."
+      }
+    },
+    {
+      "id": "F3",
+      "claim": "A process built from the candidate satisfied each of the ten CLI and HTTP assertions in the accepted gateway contract on isolated loopback with unauthenticated inference enabled. The protected administration endpoint remained private.",
+      "status": "observed",
+      "evidence": {
+        "source": ".release-harness/accepted/da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f.contract.json",
+        "method": "Build the gateway from go/cmd/llmgw. Start it with a fresh state directory on isolated loopback. Check each CLI exit, HTTP status and response substring in the accepted contract."
+      }
+    },
+    {
+      "id": "F4",
+      "claim": "The source clients and tests retain JSON and text-stream cases across Chat, Responses and Messages. Direct use now has an expiry and attempt limit. A gateway authorization denial invalidates an existing grant. An outage callback can evaluate a separate opt-in health probe but cannot replay a completed inference POST.",
+      "status": "observed",
+      "evidence": {
+        "source": "sdk/go, sdk/node, sdk/python",
+        "method": "Compare the client implementations and run the Node, Python and Go test suites. Node passed 15 tests and Python passed 18. Go passed with the race detector."
+      }
+    },
+    {
+      "id": "F5",
+      "claim": "Gateway snapshot tests cover denied offline access, project and key scoping and omitted unsupported targets. All three clients primed their local state from the actual gateway handler, then completed direct JSON and converted SSE against synthetic upstreams with that handler offline.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/api/client_snapshot_test.go",
+        "method": "In go, run go test ./internal/api and LLMGW_SDK_E2E=1 go test ./internal/api -run ^TestClientSnapshotHTTPProvidesUsableDirectConnection$ -count=1."
+      }
+    },
+    {
+      "id": "F6",
+      "claim": "Independent consumer checks installed the Node archive, Python wheel and Go source archive, confirmed the configured deadline, and checked inference before and after stopping a gateway process. A separate project key denied a snapshot refresh and produced zero upstream requests after the gateway stopped.",
+      "status": "observed",
+      "evidence": {
+        "source": "sdk/README.md, sdk/node/package.json, sdk/python/pyproject.toml, sdk/go/go.mod",
+        "method": "Install clean archives, prime two key-scoped caches per SDK against loopback, revoke one offline grant, refresh, stop the gateway, and compare synthetic upstream counts for JSON and streaming."
+      }
+    },
+    {
+      "id": "F7",
+      "claim": "From the previous SDK source through the packaging merge, Git reports 112 commits, 172 changed paths and 135 outside the release harness. Counting both sides of the renamed console bundle gives 136 non-harness paths. The generated review lists only 89 paths because its raw diff reader stops recognizing entries after that rename. The independently enumerated scope includes 24 SDK paths and four related gateway files. The same 28 paths are present in the separate shorter comparison from the previous gateway release.",
+      "status": "observed",
+      "evidence": {
+        "method": "git rev-list --count dd5d6c1..678d075; git diff --name-only --find-renames dd5d6c1 678d075; git diff --name-only --no-renames dd5d6c1 678d075; git diff --name-only v0.0.18 678d075 -- sdk go/internal/api/client_snapshot.go go/internal/api/client_snapshot_test.go go/internal/config/keys.go go/internal/iam/keys.go",
+        "source": "go/internal/api/client_snapshot.go, go/internal/api/client_snapshot_test.go, go/internal/config/keys.go, go/internal/iam/keys.go, sdk/README.md, sdk/go/LICENSE, sdk/go/NOTICE, sdk/go/client.go, sdk/go/client_test.go, sdk/go/offline.go, sdk/go/offline_test.go, sdk/go/stream.go, sdk/node/LICENSE, sdk/node/NOTICE, sdk/node/README.md, sdk/node/index.d.mts, sdk/node/index.mjs, sdk/node/index.test.mjs, sdk/node/offline.mjs, sdk/node/package.json, sdk/python/LICENSE, sdk/python/NOTICE, sdk/python/README.md, sdk/python/llmgw_client/__init__.py, sdk/python/llmgw_client/_offline.py, sdk/python/pyproject.toml, sdk/python/test_client.py, sdk/python/test_stream.py"
+      }
+    }
+  ],
+  "impact": {
+    "assertions": [
+      {
+        "id": "A1",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F5",
+          "F6",
+          "F7"
+        ]
+      },
+      {
+        "id": "A2",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F4",
+          "F5",
+          "F6",
+          "F7"
+        ]
+      },
+      {
+        "id": "A3",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F4",
+          "F5",
+          "F6",
+          "F7"
+        ]
+      },
+      {
+        "id": "A4",
+        "impact": "unchanged",
+        "supported_by": [
+          "F2",
+          "F4",
+          "F5",
+          "F6",
+          "F7"
+        ]
+      },
+      {
+        "id": "A5",
+        "impact": "unchanged",
+        "supported_by": [
+          "F4",
+          "F5",
+          "F6",
+          "F7"
+        ]
+      }
+    ],
+    "requires": [],
+    "possible_binding_changes": []
+  },
+  "questions": [],
+  "conclusion": {
+    "action": "reuse_contract",
+    "summary": "The existing source assertions remain appropriate for their original scope. Key and project scoping and default denial remain in force. The nine dialect combinations, text streaming, safe fallback boundaries and handler-backed fallback still apply. Ambiguous inference errors no longer authorize retries. Existing cache files require refresh and the outage callback now requires an explicit health probe. This assessment does not extend certification to package distribution, provider billing, revocation while disconnected, lease enforcement or new callback semantics."
+  },
+  "proposed": {
+    "by": "agent-session",
+    "at": "2026-12-20T20:31:16.462Z"
+  }
+}
