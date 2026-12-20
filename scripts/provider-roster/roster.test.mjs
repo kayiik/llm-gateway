@@ -12,7 +12,50 @@ import { SOURCES, extractSource, classifyAuth, canonicalURL, stableID, normalize
   collectLogos, validatePNG, validatePayload, buildRoster, loadSnapshot, sha256, MAX_ENTRIES } from './index.mjs';
 import { crc32, extractLogoPNG, validateLogo } from './logos.mjs';
 import { API_EVIDENCE, LOGO_SOURCES, MODEL_CATALOG_PROBES } from './catalog.mjs';
-import { main } from './build.mjs';
+import { main, warnStale } from './build.mjs';
+import { FetchError } from './network.mjs';
+
+test('source transport retries once at the pinned URL and never retries policy refusals', async () => {
+  const commit = 'a'.repeat(40), calls = [], delays = [];
+  const options = { wait: async ms => delays.push(ms) };
+  const result = await loadSnapshot(SOURCES[0], async url => {
+    calls.push(url);
+    if (calls.length === 1) throw new FetchError('timeout');
+    if (calls.length === 2) return { status: 200, body: Buffer.from(JSON.stringify({ sha: commit })) };
+    if (calls.length === 3) return { status: 503 };
+    return { status: 200, body: Buffer.from('fixture') };
+  }, options);
+  assert.deepEqual(result, { commit, text: 'fixture' });
+  assert.deepEqual(delays, [1500, 1500]);
+  assert.equal(calls[0], calls[1]);
+  assert.equal(calls[2], calls[3]);
+  assert.ok(calls[2].includes('/' + commit + '/'));
+  const noRetry = { wait: () => assert.fail('unexpected retry') };
+  await assert.rejects(loadSnapshot(SOURCES[0], async () =>
+    ({ status: 403, headers: { 'x-ratelimit-remaining': '0' } }), noRetry), /source_commit_http_403_rate_limited/);
+  await assert.rejects(loadSnapshot(SOURCES[0], async () =>
+    ({ status: 503, headers: { 'retry-after': '120' } }), noRetry), /source_commit_http_503/);
+  await assert.rejects(loadSnapshot(SOURCES[0], async () => { throw new FetchError('blocked_redirect'); }, noRetry),
+    /blocked_redirect/);
+  let count = 0;
+  await assert.rejects(loadSnapshot(SOURCES[0], async () => { count++; return { status: 504 }; }, options),
+    /source_commit_http_504/);
+  assert.equal(count, 2);
+});
+
+test('job warnings identify stale sources without printing upstream text', () => {
+  const warnings = [];
+  warnStale({ sources: [
+    { repo: SOURCES[0].repo, status: 'ok' },
+    { repo: SOURCES[1].repo, status: 'stale', reason: 'source_commit_http_403_rate_limited' },
+    { repo: SOURCES[2].repo, status: 'stale', reason: 'schema_unsafe\n::error::message' },
+    { repo: 'untrusted', status: 'stale', reason: 'fetch_timeout' },
+  ] }, line => warnings.push(line));
+  assert.deepEqual(warnings, [
+    '::warning title=Stale provider directory::' + SOURCES[1].repo + ' (source_commit_http_403_rate_limited)',
+    '::warning title=Stale provider directory::' + SOURCES[2].repo + ' (fetch_or_parse_failed)',
+  ]);
+});
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 const now = '2026-01-01T00:00:00Z';
