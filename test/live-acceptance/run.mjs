@@ -13,6 +13,8 @@ import {
   classifyClaudeLaneEnd,
   classifyObservation,
   classifyPairedObservation,
+  completedRelayChat,
+  pairedCheckStatus,
   directProviderObservation,
   evaluatePolicy,
   gatewayProviderTimeoutSeconds,
@@ -337,7 +339,8 @@ function buildPairedObservation(result, { text, requestedModel, provider, validE
 async function pairedDirectProbe(provider, model, gatewayObservation) {
   const first = await directProviderProbe(provider, model);
   if (!isRouterRelay(gatewayObservation, first)) return first;
-  return await directProviderProbe(provider, model);
+  const second = await directProviderProbe(provider, model);
+  return { ...second, firstRelayComplete: completedRelayChat(first) };
 }
 
 async function sweepProvider(provider, models) {
@@ -574,13 +577,12 @@ async function recordLiveCheck(name, passed, result, finalModel) {
   });
   const direct = await pairedDirectProbe(finalModel.provider, finalModel.model, gatewayObservation);
   const classification = classifyPairedObservation(gatewayObservation, direct);
-  const product = classification === classifications.productRegression;
-  const unknown = classification === classifications.attributionInconclusive;
+  const { status, required } = pairedCheckStatus(name, classification, gatewayObservation, direct);
   const gateway = result.firstEvidence
     ? { first: result.firstEvidence, replay: responseEvidence(result, finalModel.model) }
     : responseEvidence(result, finalModel.model);
   const detail = `${classification}: gateway=${JSON.stringify(gateway)} direct=${JSON.stringify(responseEvidence(direct, finalModel.model))}`;
-  check(name, product ? "failed" : unknown ? "inconclusive" : "warning", detail, product || unknown);
+  check(name, status, detail, required);
   // The return value is the served verdict for callers that tally served
   // answers — restartAndCheck counts a post-restart call from it, so a
   // router relay counts there exactly as it does in the paired
