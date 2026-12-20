@@ -11,8 +11,15 @@ export interface ClientOptions {
   cachePath: string;
   localTargets(selector: string, dialect: Dialect): string[];
   shouldTryNext?(error: Error, target: string): boolean;
+  /** Enable an unauthenticated pre-dispatch GET of /health. */
+  probeGateway?: boolean;
+  /** Only 502, 503 and 504 from that GET reach this decision. */
   isGatewayUnavailable?(error: CallError): boolean;
   streamIdleTimeoutMs?: number;
+  maxOfflineAgeSeconds?: number;
+  maxDirectAttempts?: number;
+  allowDirect?(target: string, model: string, baseURL: string): boolean;
+  onDirectAttempt?(entry: {target: string; dialect: Dialect; stream: boolean; attempt: number; limit: number}): void | Promise<void>;
 }
 
 export interface CallResult { data: JSONObject; source: "gateway" | "direct"; target?: string; }

@@ -55,11 +55,10 @@ events each pair preserves.
 - Supply `localTargets(selector, dialect)` in application code. It returns an
   ordered list of target IDs from the snapshot for that installation. Supply
   `shouldTryNext(error, target)` to decide whether a failed local attempt moves
-  to the next candidate. The SDK classifies errors and performs the requested
-  cascade; it does not dictate the local order or error policy.
-- Optionally supply `isGatewayUnavailable(error)` to recognize a proxy outage
-  response. By default, only a connection failure before HTTP dispatch enters
-  local mode; a gateway policy refusal or upstream provider error does not.
+  to the next candidate within the SDK's replay safety checks.
+- Enter local mode on a connection failure before dispatch or an explicitly
+  approved 502, 503 or 504 from the optional unauthenticated health GET.
+  No inference response or timeout can authorize a replay.
 - Report whether a response came from the gateway or a local target, and name
   the actual target for a local response.
 
@@ -86,22 +85,22 @@ state or the public provider catalog.
 
 ## Gateway-first calls and lazy cache
 
-1. Try the gateway. If it responds, return its answer or error unless the
-   application explicitly recognizes an ingress outage. Gateway authorization,
-   quotas, routing, and protocol assessment remain authoritative while online.
-   Do not automatically replay ambiguous timeouts or opened streams locally.
-2. On each SDK use, check the snapshot's last successful fetch time. If it is
-   over one hour old, start at most one nonblocking fetch per client instance.
-   Keep the last good snapshot until a complete replacement is validated and
-   saved atomically. No polling timer or scheduler is needed.
-3. When the gateway is unavailable, resolve the application's local target IDs
-   for the requested selector and caller dialect. For each target, check its
-   authorization, credential expiry, adaptation permission, native surface,
-   and whether the installed adapters can preserve this concrete request and
-   response. Invoke it only if those checks pass. Ask `shouldTryNext` after a
-   local failure; never splice or replay an already opened stream.
-4. If there is no saved snapshot or usable target, return a clear error. A new
-   installation needs a successful fetch before local fallback can work.
+1. Try the gateway. Its responses and errors are authoritative. Never
+   automatically replay ambiguous timeouts or opened streams locally.
+2. Refresh lazily after an hour. Replace the shared cache atomically.
+   Transient failures preserve the existing grant until expiry. HTTP 401
+   and 403 from the gateway withdraw it, including on JSON and stream calls. A new grant requires a fresh authorized
+   response that did not race a newer grant or withdrawal.
+3. Check each selected target for authorization, supported dialect,
+   conversion permission, expiry and application policy. Reserve a direct
+   attempt under the shared cache lock before sending. Report reservations
+   without prompt or credential data. Permit a cascade only when the
+   failed attempt is safe to retry.
+4. Stop if no eligible targets remain or the grant expires. The server
+   includes a Unix `expires_at` on the grant and targets bounded by the
+   project key expiry. SDKs enforce at most 24 hours and 32 direct attempts
+   per grant. Limits count attempts, independent of billing. See the
+   [SDK guide](../sdk/README.md) for deployment and recovery requirements.
 
 Snapshot age and credential expiry are separate. The SDK does not renew
 upstream credentials; an expired or rejected credential can be passed over if

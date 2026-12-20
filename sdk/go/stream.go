@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -232,6 +231,7 @@ func (c *Client) openStream(ctx context.Context, url, key, dialect string, body 
 		client = http.DefaultClient
 	}
 	streamClient := *client
+	streamClient.CheckRedirect = noRedirect
 	streamClient.Timeout = 0 // A healthy stream may last longer than one JSON call.
 	var owned *http.Transport
 	if client.Transport == nil {
@@ -287,23 +287,24 @@ func (c *Client) Stream(ctx context.Context, dialect, selector string, body map[
 	}
 	input["model"] = selector
 	input["stream"] = true
-	opened, err := c.openStream(ctx, c.URL+path, c.Key, dialect, input)
-	if err == nil {
-		result := newStreamResult("gateway", "", dialect, dialect, selector, opened)
-		result.idleTimeout = c.StreamIdleTimeout
-		return result, nil
-	}
-	var op *net.OpError
-	var upstream *CallError
-	proxyOutage := errors.As(err, &upstream) && (upstream.Status == 502 || upstream.Status == 503 || upstream.Status == 504) && c.IsGatewayUnavailable != nil && c.IsGatewayUnavailable(err)
-	if !proxyOutage && (!errors.As(err, &op) || op.Op != "dial") {
+	local, err := c.probeGateway(ctx)
+	if err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	snapshot := c.snapshot
-	c.mu.Unlock()
-	if snapshot == nil {
-		return nil, errors.New("gateway unavailable and no local snapshot is saved")
+	if !local {
+		opened, err := c.openStream(ctx, c.URL+path, c.Key, dialect, input)
+		if err == nil {
+			result := newStreamResult("gateway", "", dialect, dialect, selector, opened)
+			result.idleTimeout = c.StreamIdleTimeout
+			return result, nil
+		}
+		if !dialFailure(ctx, err) {
+			return nil, c.gatewayFailure(err)
+		}
+	}
+	snapshot, err := c.offlineSnapshot()
+	if err != nil {
+		return nil, err
 	}
 	entry, ok := snapshot.Selectors[selector]
 	if !ok {
@@ -329,6 +330,7 @@ func (c *Client) Stream(ctx context.Context, dialect, selector string, body map[
 	}
 	var last error
 	for _, id := range c.LocalTargets(selector, dialect) {
+		dispatched := false
 		last = nil
 		if !allowed[id] {
 			return nil, errors.New("local target is not permitted for this selector")
@@ -370,6 +372,10 @@ func (c *Client) Stream(ctx context.Context, dialect, selector string, body map[
 				}
 			}
 			if last == nil {
+				if err := c.reserve(ctx, snapshot, id, true); err != nil {
+					return nil, err
+				}
+				dispatched = true
 				root := strings.TrimRight(target.BaseURL, "/")
 				if !strings.HasSuffix(root, "/v1") {
 					root += "/v1"
@@ -383,7 +389,7 @@ func (c *Client) Stream(ctx context.Context, dialect, selector string, body map[
 				}
 			}
 		}
-		if c.ShouldTryNext == nil || !c.ShouldTryNext(last, id) {
+		if (dispatched && !canAdvance(ctx, last, dialect, body)) || c.ShouldTryNext == nil || !c.ShouldTryNext(last, id) {
 			return nil, last
 		}
 	}

@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import json
 import hashlib
-import os
 import socket
-import tempfile
 import threading
 import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from . import _offline
 
 from ._stream import StreamEvent, StreamProtocolError, native_events, parse_sse, translated_events
 
@@ -161,6 +161,27 @@ def _url(base: str, dialect: str) -> str:
     return root + {"chat": "/chat/completions", "responses": "/responses", "messages": "/messages"}[dialect]
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _dial_failure(error):
+    return isinstance(error, URLError) and isinstance(error.reason, (ConnectionRefusedError, socket.gaierror))
+
+
+def _can_advance(error, dialect, body):
+    if _dial_failure(error):
+        return True
+    if not isinstance(error, CallError) or error.status not in (401, 403, 429):
+        return False
+    try:
+        _turns(dialect, {k: v for k, v in body.items() if k != "stream"})
+    except UnsupportedRequest:
+        return False
+    return True
+
+
 def _request(url: str, token: str, body: dict | None = None, dialect: str = "chat") -> dict:
     headers = {"Accept": "application/json"}
     if dialect == "messages" and body is not None:
@@ -171,7 +192,7 @@ def _request(url: str, token: str, body: dict | None = None, dialect: str = "cha
         headers["Content-Type"] = "application/json"
     request = Request(url, data=json.dumps(body).encode() if body is not None else None, headers=headers)
     try:
-        with urlopen(request, timeout=30) as response:
+        with build_opener(_NoRedirect).open(request, timeout=30) as response:
             try:
                 result = json.load(response)
             except (ValueError, UnicodeError) as cause:
@@ -192,7 +213,7 @@ def _open_stream(url: str, token: str, body: dict, dialect: str, timeout: float)
         headers["Authorization"] = "Bearer " + token
     request = Request(url, data=json.dumps(body).encode(), headers=headers)
     try:
-        response = urlopen(request, timeout=timeout)
+        response = build_opener(_NoRedirect).open(request, timeout=timeout)
     except HTTPError as error:
         error.close()
         raise CallError(error.code, "Upstream returned HTTP " + str(error.code)) from error
@@ -241,7 +262,9 @@ class StreamResult:
 class Client:
     def __init__(self, url: str, key: str, cache_path: str | Path, local_targets,
                  should_try_next=lambda error, target: False,
-                 is_gateway_unavailable=lambda error: False, stream_idle_timeout: float = 30):
+                 is_gateway_unavailable=lambda error: False, stream_idle_timeout: float = 30, *,
+                 max_offline_age: int = 86400, max_direct_attempts: int = 32,
+                 allow_direct=None, on_direct_attempt=None, probe_gateway=False):
         if stream_idle_timeout <= 0:
             raise ValueError("stream_idle_timeout must be positive")
         self.url = url.rstrip("/")
@@ -249,42 +272,39 @@ class Client:
         self.cache_path = Path(cache_path)
         self.local_targets = local_targets
         self.should_try_next = should_try_next
+        self.probe_gateway = probe_gateway
         self.is_gateway_unavailable = is_gateway_unavailable
+        self.max_offline_age = max_offline_age
+        self.max_direct_attempts = max_direct_attempts
+        self.allow_direct = allow_direct
+        self.on_direct_attempt = on_direct_attempt
         self.stream_idle_timeout = stream_idle_timeout
         self._lock = threading.Lock()
         self._fetching = False
         self._last_fetch_attempt = 0.0
         self._cache_owner = hashlib.sha256((self.url + "\0" + key).encode()).hexdigest()
-        self._snapshot = None
-        if self.cache_path.exists():
-            self._snapshot = json.loads(self.cache_path.read_text(encoding="utf-8"))
-            if self._snapshot.get("cache_owner") != self._cache_owner:
-                raise ValueError("Saved snapshot belongs to a different gateway or key")
+        self._denied = False
+        self._revocations = 0
+        self._snapshot = _offline.read_cache(self)
 
     def refresh(self) -> dict:
-        snapshot = _request(self.url + "/v1/client-snapshot", self.key)
-        if snapshot.get("version") != 1 or not isinstance(snapshot.get("selectors"), dict) or not isinstance(snapshot.get("targets"), dict):
-            raise ValueError("Unsupported client snapshot")
-        snapshot["fetched_unix"] = time.time()
-        snapshot["cache_owner"] = self._cache_owner
-        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        fd, name = tempfile.mkstemp(dir=self.cache_path.parent, prefix=".snapshot-")
-        try:
-            os.chmod(name, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as file:
-                json.dump(snapshot, file)
-            os.replace(name, self.cache_path)
-        finally:
-            if os.path.exists(name):
-                os.unlink(name)
         with self._lock:
-            self._snapshot = snapshot
-        return snapshot
+            epoch = self._revocations
+        before = _offline.read_cache(self) or {}
+        try:
+            incoming = _request(self.url + "/v1/client-snapshot", self.key)
+        except CallError as error:
+            if error.status in (401, 403):
+                _offline.replace(self, before, epoch)
+            raise
+        return _offline.replace(self, before, epoch, incoming)
 
     def _refresh_if_stale(self):
         with self._lock:
             now = time.time()
-            if self._fetching or now - self._last_fetch_attempt < 60 or (self._snapshot and now - self._snapshot.get("fetched_unix", 0) <= 3600):
+            if self._denied or (self._snapshot and self._snapshot.get("revoked")):
+                return
+            if self._fetching or now - self._last_fetch_attempt < 60 or (self._snapshot and self._snapshot.get("generation") and now - self._snapshot.get("fetched_unix", 0) <= 3600):
                 return
             self._fetching = True
             self._last_fetch_attempt = now
@@ -292,13 +312,33 @@ class Client:
         def run():
             try:
                 self.refresh()
-            except (OSError, ValueError, CallError):
+            except (OSError, ValueError, RuntimeError, CallError):
                 pass  # Keep the last successful snapshot.
             finally:
                 with self._lock:
                     self._fetching = False
 
         threading.Thread(target=run, daemon=True).start()
+
+    def _probe_gateway(self):
+        if not self.probe_gateway:
+            return False
+        request = Request(self.url + "/health")
+        if "@" in request.host:
+            raise ValueError("Invalid gateway health URL")
+        try:
+            with build_opener(_NoRedirect).open(request, timeout=5):
+                return False
+        except HTTPError as error:
+            error.close()
+            failed = CallError(error.code, "Health probe returned HTTP " + str(error.code))
+            if error.code in (502, 503, 504) and self.is_gateway_unavailable(failed) is True:
+                return True
+            raise failed from error
+        except URLError as error:
+            if _dial_failure(error):
+                return True
+            raise
 
     def call(self, dialect: str, selector: str, body: dict) -> dict:
         return self.call_with_info(dialect, selector, body).data
@@ -310,17 +350,17 @@ class Client:
             raise UnsupportedRequest("Use stream() for streaming output")
         self._refresh_if_stale()
         request_body = {**body, "model": selector}
-        try:
-            return CallResult(_request(self.url + PATHS[dialect], self.key, request_body, dialect), "gateway")
-        except CallError as error:
-            if error.status not in (502, 503, 504) or not self.is_gateway_unavailable(error):
+        if not self._probe_gateway():
+            try:
+                return CallResult(_request(self.url + PATHS[dialect], self.key, request_body, dialect), "gateway")
+            except CallError as error:
+                if error.status in (401, 403):
+                    _offline.replace(self, {}, self._revocations)
                 raise
-        except URLError as error:
-            if not isinstance(error.reason, (ConnectionRefusedError, socket.gaierror)):
-                raise
-        snapshot = self._snapshot
-        if not snapshot:
-            raise RuntimeError("Gateway unavailable and no local snapshot is saved")
+            except URLError as error:
+                if not _dial_failure(error):
+                    raise
+        snapshot = _offline.offline_snapshot(self)
         entry = snapshot["selectors"].get(selector)
         if not entry:
             raise RuntimeError("Selector is not available in the saved snapshot")
@@ -332,6 +372,7 @@ class Client:
             if target_id not in allowed:
                 raise RuntimeError("Local target is not permitted for this selector")
             target = snapshot["targets"][target_id]
+            dispatched = False
             try:
                 if target.get("expires_at") and time.time() >= target["expires_at"]:
                     raise UnsupportedRequest("Local credential has expired")
@@ -343,12 +384,14 @@ class Client:
                 else:
                     turns, limit = _turns(dialect, request_body)
                     outbound = _encode(native, target["model"], turns, limit)
+                _offline.reserve(self, snapshot, target_id, False)
+                dispatched = True
                 response = _request(_url(target["base_url"], native), target["api_key"], outbound, native)
                 data = response if native == dialect else _decode(dialect, selector, _text(native, response), response)
                 return CallResult(data, "direct", target_id)
             except (UnsupportedRequest, CallError, URLError) as error:
                 last_error = error
-                if not self.should_try_next(error, target_id):
+                if (dispatched and not _can_advance(error, dialect, body)) or not self.should_try_next(error, target_id):
                     raise
         raise last_error or RuntimeError("No local targets were selected")
 
@@ -359,18 +402,18 @@ class Client:
             raise UnsupportedRequest("stream() requires streaming output")
         self._refresh_if_stale()
         input_body = {**body, "model": selector, "stream": True}
-        try:
-            opened = _open_stream(self.url + PATHS[dialect], self.key, input_body, dialect, self.stream_idle_timeout)
-            return StreamResult("gateway", None, opened, dialect, dialect, selector)
-        except CallError as error:
-            if error.status not in (502, 503, 504) or not self.is_gateway_unavailable(error):
+        if not self._probe_gateway():
+            try:
+                opened = _open_stream(self.url + PATHS[dialect], self.key, input_body, dialect, self.stream_idle_timeout)
+                return StreamResult("gateway", None, opened, dialect, dialect, selector)
+            except CallError as error:
+                if error.status in (401, 403):
+                    _offline.replace(self, {}, self._revocations)
                 raise
-        except URLError as error:
-            if not isinstance(error.reason, (ConnectionRefusedError, socket.gaierror)):
-                raise
-        snapshot = self._snapshot
-        if not snapshot:
-            raise RuntimeError("Gateway unavailable and no local snapshot is saved")
+            except URLError as error:
+                if not _dial_failure(error):
+                    raise
+        snapshot = _offline.offline_snapshot(self)
         entry = snapshot["selectors"].get(selector)
         if not entry:
             raise RuntimeError("Selector is not available in the saved snapshot")
@@ -382,6 +425,7 @@ class Client:
             if target_id not in allowed:
                 raise RuntimeError("Local target is not permitted for this selector")
             target = snapshot["targets"][target_id]
+            dispatched = False
             try:
                 if target.get("expires_at") and time.time() >= target["expires_at"]:
                     raise UnsupportedRequest("Local credential has expired")
@@ -395,10 +439,12 @@ class Client:
                     shape.pop("stream", None)
                     turns, limit = _turns(dialect, shape)
                     outbound = {**_encode(native, target["model"], turns, limit), "stream": True}
+                _offline.reserve(self, snapshot, target_id, True)
+                dispatched = True
                 opened = _open_stream(_url(target["base_url"], native), target["api_key"], outbound, native, self.stream_idle_timeout)
                 return StreamResult("direct", target_id, opened, native, dialect, selector)
             except (UnsupportedRequest, CallError, URLError) as error:
                 last_error = error
-                if not self.should_try_next(error, target_id):
+                if (dispatched and not _can_advance(error, dialect, body)) or not self.should_try_next(error, target_id):
                     raise
         raise last_error or RuntimeError("No local targets were selected")
