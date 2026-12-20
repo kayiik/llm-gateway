@@ -86,6 +86,40 @@ discovery, current inference health, or the caller's upstream entitlement.
 `GET /v1/models` returns only configured rows eligible under the caller's
 credential and policy. It is not a global list of every model a provider sells.
 
+### Service model discovery
+
+An administrator can add one missing direct model to an existing service key's
+discovery list. This operation grants no access. It requires an active project,
+member service, unexpired active key and an explicit provider and qualified
+model grant. The current project policy must permit both. SSO administrators
+must also administer or own the project.
+
+Use `POST /admin/api/providers/{id}/service-model` with administrator
+authentication and this JSON body. Use the key's record ID. Never send its
+secret in the body.
+
+```json
+{
+  "project_id": "<project-id>",
+  "service_key_id": "<key-id>",
+  "service_model": "<provider-id>/<model-id>"
+}
+```
+
+The provider must be a generic OpenAI-compatible instance with an explicit
+base URL. The gateway reads its model list with the service's credential
+context and saves just the matching ID in the existing catalog. It sends no
+inference. Missing, ambiguous or unsuccessful discovery leaves previous rows
+intact. A newer full catalog for that caller takes precedence, including an
+empty one. Automation-managed anonymous providers cannot use this path.
+Repeat the POST for a fresh check after a configuration change.
+
+Verify with `GET /v1/models` using the service key, including after restart.
+Expect the exact qualified ID once. The entry makes no capability claims and
+adds no alias, fallback or export. To remove only that selection, use
+`DELETE` on the same admin path with the same body. Ordinary discovery and
+sibling keys are unaffected.
+
 ## Chat Completions
 
 ### Native and compatible execution

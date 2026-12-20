@@ -12,6 +12,12 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+### Added
+
+- Administrators can sync or remove one [explicit service model](docs/API.md#service-model-discovery)
+  for a single key without refreshing a shared catalog. No configuration change
+  is required.
+
 ## [0.0.19]
 
 ### Changed

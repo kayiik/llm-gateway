@@ -140,11 +140,13 @@ type modelListOptions struct {
 	// whose model discovery needs them: the console lists the models
 	// themselves, and an alias there is a model row without capabilities.
 	discoveryAliases bool
+	// serviceSelections adds only the calling service key's explicit rows.
+	serviceSelections bool
 }
 
 // buildModelList is GET /v1/models for principal.
 func buildModelList(principal *config.Principal) (map[string]any, error) {
-	return listModels(principal, modelListOptions{discoveryAliases: true})
+	return listModels(principal, modelListOptions{discoveryAliases: true, serviceSelections: true})
 }
 
 // buildConsoleModelList is the console's model list for principal, with
@@ -412,6 +414,9 @@ func listModels(principal *config.Principal, options modelListOptions) (map[stri
 				data = append(data, entry)
 			}
 		}
+	}
+	if options.serviceSelections {
+		data = appendServiceModels(data, seen, eligibleProviders, principal, projectPolicy)
 	}
 	sort.SliceStable(data, func(i, j int) bool {
 		return data[i].(map[string]any)["id"].(string) < data[j].(map[string]any)["id"].(string)

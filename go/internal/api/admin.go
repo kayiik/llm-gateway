@@ -885,6 +885,9 @@ func handleVerifyProvider(w http.ResponseWriter, r *http.Request) {
 }
 
 func selectedCatalogPrincipal(r *http.Request) (*config.Principal, error) {
+	if r.URL.Query().Has("service_key_id") || r.URL.Query().Has("service_model") {
+		return nil, fmt.Errorf("service selections require the service-model endpoint")
+	}
 	principalID := strings.TrimSpace(r.URL.Query().Get("principal_id"))
 	if principalID == "" {
 		principalID = getAdminActor(r).PrincipalID
@@ -1056,7 +1059,7 @@ var catalogLookupForPrincipal = func(providerID, model string, principal *config
 
 // POST /admin/api/providers/{id}/refresh â€” force a catalog refresh with an explicit result.
 func handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
-	if !adminAuthed(w, r) {
+	if !providerProbeAdmin(w, r) {
 		return
 	}
 	pid := r.PathValue("id")
@@ -1074,7 +1077,7 @@ func handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 
 // POST /admin/api/providers/{id}/test â€” force-refresh the catalog and return a safe, explicit verdict.
 func handleTestProvider(w http.ResponseWriter, r *http.Request) {
-	if !adminAuthed(w, r) {
+	if !providerProbeAdmin(w, r) {
 		return
 	}
 	pid := r.PathValue("id")
@@ -1092,7 +1095,7 @@ func handleTestProvider(w http.ResponseWriter, r *http.Request) {
 
 // POST /admin/api/providers/{id}/repair â€” invalidate local provider and catalog caches before retrying.
 func handleRepairProvider(w http.ResponseWriter, r *http.Request) {
-	if !adminAuthed(w, r) {
+	if !providerProbeAdmin(w, r) {
 		return
 	}
 	pid := r.PathValue("id")
