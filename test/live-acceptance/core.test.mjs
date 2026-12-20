@@ -341,6 +341,19 @@ test("confirmed chat aliases report success while direct names and incomplete re
   assert.deepEqual(policy(checks).warnings, []);
   assert.equal(policy(checks, [{ classification: classifications.rateLimited }]).verdict, "pass_with_warnings");
 
+  const replay = (first) => status("chat:replay", {
+    ...gateway, firstEvidence: { status: first.status }, firstRelayComplete: completedRelayChat(first),
+  }, direct);
+  assert.deepEqual(replay(observation("vendor/v1")), { status: "passed", required: false });
+  const truncated = observation("vendor/v1");
+  truncated.json.choices[0].finish_reason = "length";
+  for (const first of [truncated, observation(null), { status: 200, json: {} }]) {
+    const result = replay(first);
+    assert.deepEqual(result, { status: "passed", required: false, replayWarning: true });
+    const replayCheck = { name: "replay:chat:replay", required: false, status: "warning" };
+    assert.equal(policy([{ name: "chat:replay", ...result }, replayCheck]).verdict, "pass_with_warnings");
+  }
+
   const mismatch = status("chat:wrong", gateway, { ...direct, upstreamModel: "test/VENDOR/LATEST" });
   assert.deepEqual(mismatch, { status: "failed", required: true });
   assert.equal(policy([{ name: "chat:wrong", ...mismatch }]).verdict, "fail");

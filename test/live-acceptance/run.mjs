@@ -556,6 +556,7 @@ async function requestWithReplay(name, path, options, passed, expectedModel) {
   const { result, first } = await sendWithReplay(() => request(path, options), passed);
   if (!first) return result;
   result.firstEvidence = responseEvidence(first, expectedModel);
+  result.firstRelayComplete = completedRelayChat({ ...first, upstreamModel: first.json?.model });
   if (passed(result)) check(`replay:${name}`, "warning", `equivalent replay passed after unusable 2xx response: ${JSON.stringify(result.firstEvidence)}`, false);
   return result;
 }
@@ -577,7 +578,10 @@ async function recordLiveCheck(name, passed, result, finalModel) {
   });
   const direct = await pairedDirectProbe(finalModel.provider, finalModel.model, gatewayObservation);
   const classification = classifyPairedObservation(gatewayObservation, direct);
-  const { status, required } = pairedCheckStatus(name, classification, gatewayObservation, direct);
+  const { status, required, replayWarning } = pairedCheckStatus(name, classification, gatewayObservation, direct);
+  if (replayWarning) {
+    check(`replay:${name}`, "warning", `relay passed after incomplete 2xx response: ${JSON.stringify(result.firstEvidence)}`, false);
+  }
   const gateway = result.firstEvidence
     ? { first: result.firstEvidence, replay: responseEvidence(result, finalModel.model) }
     : responseEvidence(result, finalModel.model);

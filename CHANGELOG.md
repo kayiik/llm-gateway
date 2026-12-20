@@ -12,11 +12,22 @@ Release artifacts, image digests and published notes remain on the
 
 ## [Unreleased]
 
+## [0.0.20]
+
 ### Added
 
 - Administrators can sync or remove one [explicit service model](docs/API.md#service-model-discovery)
   for a single key without refreshing a shared catalog. No configuration change
   is required.
+
+### Fixed
+
+- Live acceptance now reports a completed chat relay as passed when two
+  direct observations confirm that the provider resolves the requested alias.
+  An incomplete first answer still raises a replay warning. A genuine model
+  mismatch remains a failure.
+- The pinned release checker now follows both names of a rename or copy
+  and includes the changes that follow it in the source review.
 
 ## [0.0.19]
 
@@ -390,7 +401,8 @@ release dates and the
 than version numbers. See
 [Compatibility and upgrading](docs/UPGRADING.md#moving-an-existing-installation).
 
-[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.19...HEAD
+[Unreleased]: https://github.com/kayiik/llm-gateway/compare/v0.0.20...HEAD
+[0.0.20]: https://github.com/kayiik/llm-gateway/compare/v0.0.19...v0.0.20
 [0.0.19]: https://github.com/kayiik/llm-gateway/compare/v0.0.18...v0.0.19
 [0.0.12]: https://github.com/kayiik/llm-gateway/compare/v0.0.11...v0.0.12
 [0.0.11]: https://github.com/kayiik/llm-gateway/compare/v0.0.10...v0.0.11
