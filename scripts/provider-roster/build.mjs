@@ -4,6 +4,18 @@ import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRoster } from './pipeline.mjs';
+import { SOURCES } from './extractors.mjs';
+
+// Only the payload is carried into the reconciliation job. Surface static
+// diagnostic codes here, without logging source-controlled messages or URLs.
+export function warnStale(report, write = console.warn) {
+  for (const row of report.sources || []) {
+    if (row.status !== 'stale' || !SOURCES.some(source => source.repo === row.repo)) continue;
+    const reason = /^(?:schema|source|fixture|offline|fetch)_[a-z0-9_]{1,80}$/.test(row.reason)
+      ? row.reason : 'fetch_or_parse_failed';
+    write('::warning title=Stale provider directory::' + row.repo + ' (' + reason + ')');
+  }
+}
 
 export async function main(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
@@ -32,9 +44,11 @@ export async function main(args = process.argv.slice(2)) {
       offline: values.offline, noProbe: values['no-probe'], favicon: !values['no-favicon'] });
     await atomicJSON('report.json', result.report);
     await atomicJSON('payload.json', result.payload);
+    warnStale(result.report);
     console.log(JSON.stringify(result.report.counts));
     return result;
   } catch (error) {
+    if (error.report) warnStale(error.report);
     await atomicJSON('report.json', error.report || { publishable: false, reason: 'collection_failed' });
     throw error;
   }
