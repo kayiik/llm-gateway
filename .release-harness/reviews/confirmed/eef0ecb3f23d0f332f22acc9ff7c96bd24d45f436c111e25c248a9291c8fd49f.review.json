@@ -1,0 +1,232 @@
+{
+  "schema_version": "1.0.0",
+  "mode": "change",
+  "contract": {
+    "digest": "944313290bbd2da2f8c2ae10ab118f873fc45aeb02ea6a8612c39c66deaff555"
+  },
+  "authoring_provenance": {
+    "status": "not_available",
+    "reason": "No retained authoring record was selected."
+  },
+  "sources": [
+    {
+      "source_id": "primary",
+      "status": "established",
+      "repository_identity": "https://github.com/kayiik/llm-gateway.git",
+      "base_ref": "a871567104f11a5be455fe3386bc9f3e1515d19e",
+      "base_commit": "a871567104f11a5be455fe3386bc9f3e1515d19e",
+      "merge_base": "a871567104f11a5be455fe3386bc9f3e1515d19e",
+      "head_commit": "4e9272a4c31315c83f49bfd14b1a5d287280b9ef",
+      "head_tree": "5ceb854820b4f5444ee5d6a37a2aab02b8d69292",
+      "reviewed_source_digest": "4a18594aa85e827dabcf5fedc56eb8846cf2a09e136ed06b04fb81f297a99d7a",
+      "changed_paths": [
+        {
+          "status": "modified",
+          "path": ".github/release-harness/package-lock.json",
+          "old_blob": "f9ff450656cf9bb538e7e60b2dbaca5653adbbcc",
+          "new_blob": "bedfaa9337bbf92e4ab5cd53ab95188d1a40080f"
+        },
+        {
+          "status": "modified",
+          "path": ".github/release-harness/package.json",
+          "old_blob": "638899ea03268d4509cdd445c24091d34f01dfc7",
+          "new_blob": "7c29d7765e9c5bc3cde47506eeb63c47104678d7"
+        },
+        {
+          "status": "modified",
+          "path": "CHANGELOG.md",
+          "old_blob": "d68a1716849a079c25624ad98410f4b7723f2ffa",
+          "new_blob": "5d2d7bca7121c1df589b53b2d56085e427c52c98"
+        },
+        {
+          "status": "modified",
+          "path": "docs/API.md",
+          "old_blob": "3da3280da88d4a2ad28b401ba3a9e2edf9989117",
+          "new_blob": "522c3f20b5d98503419a0a159f60fc8cea44a426"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/admin.go",
+          "old_blob": "949809aa305d0fec803982674ea87d802889eb05",
+          "new_blob": "1a9f174542c2ed0aedb7ec55f81ab742117b2b42"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/models.go",
+          "old_blob": "05f081fc080d6c0cf27bbced824579b6806c90d6",
+          "new_blob": "e5dc7f6d9b309bd9fee74b2720e2fc478e9c90a7"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/api/server.go",
+          "old_blob": "59bf04876b263afc1fd9c5a0ff890a6565aff1d2",
+          "new_blob": "cc8ec577fab0258910bfb0b70c01b5a903b45d2a"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/api/service_model_test.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "417a6f4b06b8d069060eda01ce149e1d9672f595"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/api/service_model.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "2c511a9865c5cec9856b078fc98192fe9ead329a"
+        },
+        {
+          "status": "modified",
+          "path": "go/internal/providers/catalog.go",
+          "old_blob": "00c47dde94c7d6babeae1304b6dee5ea03b96872",
+          "new_blob": "b2435f4e9f8caa71c3bae6d72ae936906198fcde"
+        },
+        {
+          "status": "added",
+          "path": "go/internal/providers/service_model.go",
+          "old_blob": "0000000000000000000000000000000000000000",
+          "new_blob": "178e4de4433a209d9b19927b063fe714989dcd2f"
+        },
+        {
+          "status": "modified",
+          "path": "test/live-acceptance/core.mjs",
+          "old_blob": "851076c9616911e5e49da2fe2c121b4e4f649878",
+          "new_blob": "f53eec2487abf3a47b264d10e8bd2c3baf472b38"
+        },
+        {
+          "status": "modified",
+          "path": "test/live-acceptance/core.test.mjs",
+          "old_blob": "e441c0dc08ab3bbffb688821d5e7726f135c0f98",
+          "new_blob": "9bc8cee5d31ddd1e86ce0064cb7d9b10e78c5c5e"
+        },
+        {
+          "status": "modified",
+          "path": "test/live-acceptance/run.mjs",
+          "old_blob": "532e32cf6adf9bc10fd9e5e66fbf29de15b2d057",
+          "new_blob": "4524983f699bf5b6f545388c34bd28169cbedd71"
+        }
+      ]
+    }
+  ],
+  "facts": [
+    {
+      "id": "F1",
+      "claim": "Service discovery adds administrator selection and removal of a single permitted model on an active service key. Public model discovery appends only authorized selections. Existing catalog actions reject service selection parameters. No SDK source, gateway client snapshot handler or CLI commands changed.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/api/service_model.go, go/internal/api/models.go, go/internal/providers/service_model.go, go/internal/api/admin.go, go/internal/api/server.go",
+        "method": "Inspect the gateway diff since the previous release and run service discovery tests with the race detector. Exercise concurrent policy changes, restart visibility, revocation, isolation and ordinary catalog precedence."
+      }
+    },
+    {
+      "id": "F2",
+      "claim": "The live report records a verified chat relay after two complete provider observations. A separate warning records an incomplete first gateway answer on a successful replay. A concrete identity mismatch still fails and absent attribution remains inconclusive.",
+      "status": "observed",
+      "evidence": {
+        "source": "test/live-acceptance/core.mjs, test/live-acceptance/run.mjs, test/live-acceptance/core.test.mjs",
+        "method": "Run the policy and protocol tests. Exercise synthetic direct probes, distinct served model names, replay, blank final content and upstream limits through the paired reporting functions."
+      }
+    },
+    {
+      "id": "F3",
+      "claim": "The pinned checker and its core and schemas use the same package release. Repeating the previous SDK source comparison enumerated all 135 product paths including 24 under sdk, in agreement with Git. The original source digest matched the historical review.",
+      "status": "observed",
+      "evidence": {
+        "source": ".github/release-harness/package-lock.json, .release-harness/config.json, .release-harness/reviews/sdk-clients-0.1.0.review.json",
+        "method": "Run review start in an isolated tree at 678d075 against dd5d6c1. Compare both names of every rename and the changed paths with git diff --name-status -z outside the lifecycle directory."
+      }
+    },
+    {
+      "id": "F4",
+      "claim": "The candidate passed repository validation, platform builds, the gateway suite and the deterministic container tests.",
+      "status": "observed",
+      "evidence": {
+        "source": "https://github.com/kayiik/llm-gateway/actions/runs/50690189425",
+        "method": "Check all CI jobs on the packaging revision and verify the merged tree is identical."
+      }
+    },
+    {
+      "id": "F5",
+      "claim": "The candidate binary reported its build and process health. HTTP probes on isolated loopback returned the public list, expected invalid-request envelopes, administrator denial, embedded console and protected metrics status.",
+      "status": "observed",
+      "evidence": {
+        "source": ".release-harness/accepted/da05219969e051b692980ada8e8066ac909bf88d11ad6a5af6338834a8cc384f.contract.json",
+        "method": "Build go/cmd/llmgw and start it with empty state and unauthenticated data access. Check each CLI result and HTTP status and substring in the ten accepted assertions."
+      }
+    },
+    {
+      "id": "F6",
+      "claim": "Gateway snapshot tests covered default denial and key and project restrictions. The three client suites and handler test exercised JSON and converted streams using synthetic upstream responses after stopping the gateway handler.",
+      "status": "observed",
+      "evidence": {
+        "source": "go/internal/api/client_snapshot_test.go, sdk/node, sdk/python, sdk/go",
+        "method": "Run the Node and Python client tests and Go client race suite. Set LLMGW_SDK_E2E=1 for TestClientSnapshotHTTPProvidesUsableDirectConnection."
+      }
+    }
+  ],
+  "impact": {
+    "assertions": [
+      {
+        "id": "A1",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F3",
+          "F4",
+          "F6"
+        ]
+      },
+      {
+        "id": "A2",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F3",
+          "F4",
+          "F6"
+        ]
+      },
+      {
+        "id": "A3",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F3",
+          "F4",
+          "F6"
+        ]
+      },
+      {
+        "id": "A4",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F3",
+          "F4",
+          "F6"
+        ]
+      },
+      {
+        "id": "A5",
+        "impact": "unchanged",
+        "supported_by": [
+          "F1",
+          "F3",
+          "F4",
+          "F6"
+        ]
+      }
+    ],
+    "requires": [],
+    "possible_binding_changes": []
+  },
+  "questions": [],
+  "conclusion": {
+    "action": "reuse_contract",
+    "summary": "The five existing source checks still exercise snapshot permissions and client fallback. Service discovery does not add an offline grant, client alias or target. All three clients retain their JSON and text streaming checks. This review does not certify a new client package."
+  },
+  "proposed": {
+    "by": "agent-session",
+    "at": "2026-12-20T22:50:41.720Z"
+  },
+  "digest": "eef0ecb3f23d0f332f22acc9ff7c96bd24d45f436c111e25c248a9291c8fd49f"
+}
