@@ -47,7 +47,8 @@ func TestClientSnapshotRespectsKeyAndProjectScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	offline, err := iam.IssueKey(iam.KeyCreate{ProjectID: project.ID, PrincipalID: owner.ID,
+	deadline := time.Now().Add(20 * time.Minute).Unix()
+	offline, err := iam.IssueKey(iam.KeyCreate{ProjectID: project.ID, PrincipalID: owner.ID, ExpiresAt: deadline,
 		Policy: iam.KeyPolicy{OfflineAccess: true, RoutesOnly: true, AllowedRoutes: []string{"coding"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +89,9 @@ func TestClientSnapshotRespectsKeyAndProjectScope(t *testing.T) {
 	targets := body["targets"].(map[string]any)
 	if len(targets) != 1 || targets["two/echo-default"].(map[string]any)["api_key"] != "two-secret" {
 		t.Fatal("wrong scoped target or credential")
+	}
+	if body["expires_at"] != float64(deadline) || targets["two/echo-default"].(map[string]any)["expires_at"] != float64(deadline) {
+		t.Fatal("offline authorization exceeds issuing key lifetime")
 	}
 	other, err := iam.CreateProject("other-project", "Other project")
 	if err != nil {

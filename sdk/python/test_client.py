@@ -10,13 +10,28 @@ from llmgw_client import CallError, Client, UnsupportedRequest, _decode, _encode
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_json(self.server.snapshot)
+        self.server.requests_received += 1
+        if self.path == "/health":
+            self.server.probes.append(bool(self.headers.get("Authorization") or self.headers.get("x-api-key")))
+            self.send_json({}, self.server.health_status)
+            return
+        self.send_json(self.server.snapshot, self.server.snapshot_status)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.calls.append((self.path, body))
+        self.server.requests_received += 1
+        if self.server.redirect:
+            self.send_response(302)
+            self.send_header("Location", self.server.redirect)
+            self.end_headers()
+            return
         if self.server.gateway_status:
             self.send_json({"error": "unavailable"}, self.server.gateway_status)
+        elif body.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
         elif self.server.reject:
             self.send_json({"error": "rejected"}, 401)
         elif self.path.endswith("/messages"):
@@ -57,6 +72,8 @@ class ClientTest(unittest.TestCase):
 
     def serve(self, reject=False, snapshot=None):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.probes, server.health_status = [], 200
+        server.snapshot_status, server.redirect, server.requests_received = 200, None, 0
         server.reject, server.snapshot, server.calls, server.gateway_status = reject, snapshot, [], 0
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -102,10 +119,12 @@ class ClientTest(unittest.TestCase):
             client.call("chat", "coding", {"messages": [{"role": "user", "content": "hi"}], "tools": [{"type": "function"}]})
         self.assertEqual(len(self.servers[1].calls), 0)
         client._snapshot["selectors"]["coding"]["ingress"] = ["/v1/messages"]
+        client.cache_path.write_text(json.dumps(client._snapshot), encoding="utf-8")
         with self.assertRaises(UnsupportedRequest):
             client.call("chat", "coding", {"messages": [{"role": "user", "content": "hi"}]})
         client._snapshot["selectors"]["coding"].pop("ingress")
         client._snapshot["targets"]["good/model"]["expires_at"] = 1
+        client.cache_path.write_text(json.dumps(client._snapshot), encoding="utf-8")
         with self.assertRaises(UnsupportedRequest):
             client.call("chat", "coding", {"messages": [{"role": "user", "content": "hi"}]})
 
@@ -150,7 +169,7 @@ class ClientTest(unittest.TestCase):
         with self.assertRaises(UnsupportedRequest):
             _turns("chat", {"model": "coding", "messages": [{"role": "assistant", "content": "hi", "tool_calls": [{"id": "tool"}]}]})
 
-    def test_proxy_outage_requires_an_explicit_decision(self):
+    def test_status_cannot_prove_non_dispatch(self):
         default = self.client(lambda selector, dialect: ["good/model"])
         default.refresh()
         self.servers[-1].gateway_status = 503
@@ -162,11 +181,141 @@ class ClientTest(unittest.TestCase):
         opted_in = Client(self.gateway, "project-key", default.cache_path,
                           lambda selector, dialect: ["good/model"],
                           is_gateway_unavailable=lambda error: error.status == 503)
-        self.assertEqual(opted_in.call("chat", "coding", payload)["choices"][0]["message"]["content"], "hello")
+        for status in (502, 503, 504):
+            self.servers[-1].gateway_status = status
+            with self.assertRaises(CallError) as result:
+                opted_in.call("chat", "coding", payload)
+            self.assertEqual(result.exception.status, status)
+            self.assertFalse(self.servers[1].calls)
         self.servers[-1].gateway_status = 401
         with self.assertRaises(CallError) as unauthorized:
             opted_in.call("chat", "coding", payload)
         self.assertEqual(unauthorized.exception.status, 401)
+
+
+    def test_preflight_is_uncredentialed_and_never_replays_an_inference_post(self):
+        gateway = self.servers[-1]
+        gateway.gateway_status = 504
+        client = self.client(lambda *_: ["good/model"])
+        client.is_gateway_unavailable = lambda *_: True
+        client.refresh()
+        with self.assertRaises(CallError):
+            client.call("messages", "coding", {})
+        self.assertFalse(gateway.probes)
+        client.probe_gateway = True
+        for status in (401, 403, 429):
+            gateway.health_status = status
+            with self.assertRaises(CallError):
+                client.call("messages", "coding", {})
+            with self.assertRaises(CallError):
+                client.stream("messages", "coding", {})
+        for status in (502, 503, 504):
+            gateway.health_status = status
+            self.assertEqual(client.call_with_info("messages", "coding", {}).source, "direct")
+            with client.stream("messages", "coding", {}) as stream:
+                self.assertEqual(stream.source, "direct")
+        self.assertEqual(gateway.probes, [False] * 12)
+        self.assertEqual(len(gateway.calls), 1)
+        self.assertEqual(len(self.servers[1].calls), 6)
+        gateway.health_status = 200
+        with self.assertRaises(CallError):
+            client.call("messages", "coding", {})
+        self.assertEqual(len(gateway.calls), 2)
+        self.assertEqual(len(self.servers[1].calls), 6)
+
+    def test_background_refresh_contention_does_not_escape(self):
+        from unittest.mock import patch
+        client = self.client(lambda *_: [])
+        with patch.object(client, "refresh", side_effect=RuntimeError("busy")), patch("threading.Thread") as worker:
+            client._refresh_if_stale()
+            worker.call_args.kwargs["target"]()
+        self.assertFalse(client._fetching)
+
+    def test_inference_denial_prevents_next_offline_call(self):
+        targets = lambda *_: ["good/model"]
+        first = self.client(targets)
+        first.refresh()
+        other = self.client(targets)
+        gateway = self.servers[-1]
+        gateway.gateway_status = 403
+        with self.assertRaises(CallError):
+            first.call("messages", "coding", {})
+        gateway.shutdown()
+        gateway.server_close()
+        for reader in (first, other, self.client(targets)):
+            with self.assertRaises(RuntimeError):
+                reader.call("messages", "coding", {})
+        self.assertFalse(self.servers[1].calls)
+
+    def test_refresh_denial_replaces_shared_cache_even_for_live_readers(self):
+        targets = lambda *_: ["good/model"]
+        first = self.client(targets)
+        first.refresh()
+        other = self.client(targets)
+        gateway = self.servers[-1]
+        gateway.snapshot_status = 403
+        with self.assertRaises(CallError):
+            first.refresh()
+        saved = json.loads(first.cache_path.read_text())
+        self.assertTrue(saved["revoked"])
+        self.assertEqual(saved["targets"], {})
+        gateway.shutdown()
+        gateway.server_close()
+        for client in (first, other, self.client(targets)):
+            with self.assertRaises(RuntimeError):
+                client.call("messages", "coding", {})
+        self.assertFalse(self.servers[1].calls)
+
+    def test_failed_revocation_write_blocks_until_new_authorization(self):
+        client = self.client(lambda *_: ["good/model"])
+        client.refresh()
+        lock = Path(str(client.cache_path) + ".lock")
+        lock.mkdir()
+        self.servers[-1].snapshot_status = 401
+        with self.assertRaises(RuntimeError):
+            client.refresh()
+        lock.rmdir()
+        from llmgw_client import _offline
+        with self.assertRaises(RuntimeError):
+            _offline.offline_snapshot(client)
+        self.servers[-1].snapshot_status = 200
+        client.refresh()
+        self.assertTrue(_offline.offline_snapshot(client)["targets"])
+
+    def test_direct_privacy_redirect_expiry_and_shared_limits(self):
+        targets = lambda *_: ["good/model"]
+        events = []
+        client = self.client(targets)
+        client.max_direct_attempts = 1
+        client.on_direct_attempt = events.append
+        client.refresh()
+        gateway = self.servers[-1]
+        gateway.snapshot_status = 503
+        with self.assertRaises(CallError):
+            client.refresh()
+        gateway.shutdown()
+        gateway.server_close()
+        client.allow_direct = lambda *_: False
+        with self.assertRaises(RuntimeError):
+            client.call("messages", "coding", {})
+        self.assertFalse(events)
+        client.allow_direct = lambda target, model, base: (target, model, base) == ("good/model", "model", self.good)
+        self.servers[1].redirect = self.bad
+        with self.assertRaises(CallError) as refused:
+            client.call("messages", "coding", {})
+        self.assertEqual(refused.exception.status, 302)
+        self.assertEqual(self.servers[0].requests_received, 0)
+        self.assertEqual(events, [dict(target="good/model", dialect="messages", stream=False, attempt=1, limit=1)])
+        restarted = self.client(targets)
+        restarted.max_direct_attempts = 1
+        with self.assertRaisesRegex(RuntimeError, "limit"):
+            restarted.stream("messages", "coding", {})
+        state = json.loads(client.cache_path.read_text())
+        state.update(attempts=0, expires_at=1)
+        client.cache_path.write_text(json.dumps(state))
+        with self.assertRaisesRegex(RuntimeError, "expired"):
+            restarted.call("messages", "coding", {})
+        self.assertEqual(len(self.servers[1].calls), 1)
 
 
 if __name__ == "__main__":

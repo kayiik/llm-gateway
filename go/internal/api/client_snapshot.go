@@ -10,11 +10,12 @@ import (
 )
 
 type clientTarget struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	Dialect  string `json:"dialect"`
-	BaseURL  string `json:"base_url"`
-	APIKey   string `json:"api_key"`
+	Provider  string `json:"provider"`
+	Model     string `json:"model"`
+	Dialect   string `json:"dialect"`
+	BaseURL   string `json:"base_url"`
+	APIKey    string `json:"api_key"`
+	ExpiresAt int64  `json:"expires_at"`
 }
 
 type clientSelector struct {
@@ -39,6 +40,12 @@ func handleClientSnapshot(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Model catalog unavailable.")
 		return
+	}
+	// This is an offline grant deadline. It does not rotate the provider key.
+	now := time.Now().UTC()
+	deadline := now.Add(24 * time.Hour).Unix()
+	if p.KeyExpiresAt > 0 && p.KeyExpiresAt < deadline {
+		deadline = p.KeyExpiresAt
 	}
 	settings := config.Get()
 	selectors := map[string]clientSelector{}
@@ -98,7 +105,7 @@ func handleClientSnapshot(w http.ResponseWriter, r *http.Request) {
 			}
 			id := target.Provider + "/" + target.Model
 			entry.Targets = append(entry.Targets, id)
-			targets[id] = clientTarget{Provider: target.Provider, Model: target.Model, Dialect: dialect, BaseURL: baseURL, APIKey: secret}
+			targets[id] = clientTarget{Provider: target.Provider, Model: target.Model, Dialect: dialect, BaseURL: baseURL, APIKey: secret, ExpiresAt: deadline}
 		}
 		if len(entry.Targets) > 0 {
 			selectors[selector] = entry
@@ -106,7 +113,7 @@ func handleClientSnapshot(w http.ResponseWriter, r *http.Request) {
 	}
 	// Clients rely on each selector's ordered target list, not JSON map order.
 	writeJSON(w, http.StatusOK, map[string]any{
-		"version": 1, "fetched_at": time.Now().UTC().Format(time.RFC3339),
+		"version": 1, "fetched_at": now.Format(time.RFC3339), "expires_at": deadline,
 		"selectors": selectors, "targets": targets,
 	})
 }

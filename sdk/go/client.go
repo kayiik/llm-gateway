@@ -11,10 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +41,10 @@ type Selector struct {
 	AllowAdaptation bool     `json:"allow_adaptation"`
 }
 type Snapshot struct {
+	Generation  string              `json:"generation,omitempty"`
+	Revoked     bool                `json:"revoked,omitempty"`
+	Attempts    int                 `json:"attempts"`
+	ExpiresAt   int64               `json:"expires_at,omitempty"`
 	Version     int                 `json:"version"`
 	FetchedUnix float64             `json:"fetched_unix"`
 	CacheOwner  string              `json:"cache_owner"`
@@ -58,34 +59,38 @@ type CallResult struct {
 }
 
 type Client struct {
-	URL                  string
-	Key                  string
-	CachePath            string
-	LocalTargets         func(selector, dialect string) []string
-	ShouldTryNext        func(error, string) bool
+	URL           string
+	Key           string
+	CachePath     string
+	LocalTargets  func(selector, dialect string) []string
+	ShouldTryNext func(error, string) bool
+	// ProbeGateway enables an unauthenticated preflight with IsGatewayUnavailable.
+	// The callback never sees inference errors and cannot authorize a replay.
+	ProbeGateway         bool
 	IsGatewayUnavailable func(error) bool
+	MaxOfflineAge        time.Duration
+	MaxDirectAttempts    int
+	AllowDirect          func(targetID, model, baseURL string) bool
+	OnDirectAttempt      func(DirectAttempt)
 	HTTPClient           *http.Client
 	StreamIdleTimeout    time.Duration
 	mu                   sync.Mutex
 	snapshot             *Snapshot
 	refreshing           bool
+	revocations          uint64
+	denied               bool
 	lastAttempt          time.Time
 }
 
 func New(url, key, cachePath string, localTargets func(string, string) []string) (*Client, error) {
 	c := &Client{URL: strings.TrimRight(url, "/"), Key: key, CachePath: cachePath,
 		LocalTargets: localTargets, HTTPClient: &http.Client{Timeout: 30 * time.Second}, StreamIdleTimeout: 30 * time.Second}
-	if data, err := os.ReadFile(cachePath); err == nil {
-		var snapshot Snapshot
-		if err = json.Unmarshal(data, &snapshot); err != nil || snapshot.Version != 1 {
-			return nil, fmt.Errorf("invalid saved client snapshot: %v", err)
-		}
-		if snapshot.CacheOwner != c.cacheOwner() {
-			return nil, errors.New("saved snapshot belongs to a different gateway or key")
-		}
-		c.snapshot = &snapshot
-	} else if !os.IsNotExist(err) {
+	s, err := c.readCache()
+	if err != nil {
 		return nil, err
+	}
+	if s.Version != 0 {
+		c.snapshot = s
 	}
 	return c, nil
 }
@@ -124,7 +129,9 @@ func (c *Client) request(ctx context.Context, url, key, dialect string, body map
 	if client == nil {
 		client = http.DefaultClient
 	}
-	resp, err := client.Do(req)
+	safeClient := *client
+	safeClient.CheckRedirect = noRedirect
+	resp, err := safeClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -142,60 +149,10 @@ func (c *Client) request(ctx context.Context, url, key, dialect string, body map
 	return answer, nil
 }
 
-func (c *Client) Refresh(ctx context.Context) error {
-	answer, err := c.request(ctx, c.URL+"/v1/client-snapshot", c.Key, "chat", nil)
-	if err != nil {
-		return err
-	}
-	data, err := json.Marshal(answer)
-	if err != nil {
-		return err
-	}
-	var snapshot Snapshot
-	if err := json.Unmarshal(data, &snapshot); err != nil {
-		return err
-	}
-	if snapshot.Version != 1 || snapshot.Selectors == nil || snapshot.Targets == nil {
-		return errors.New("unsupported client snapshot")
-	}
-	snapshot.FetchedUnix = float64(time.Now().Unix())
-	snapshot.CacheOwner = c.cacheOwner()
-	data, err = json.Marshal(snapshot)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(c.CachePath), 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(c.CachePath), ".snapshot-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if err := f.Chmod(0600); err != nil {
-		f.Close()
-		return err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(f.Name(), c.CachePath); err != nil {
-		return err
-	}
-	c.mu.Lock()
-	c.snapshot = &snapshot
-	c.mu.Unlock()
-	return nil
-}
-
 func (c *Client) refreshIfStale() {
 	c.mu.Lock()
-	stale := c.snapshot == nil || time.Since(time.Unix(int64(c.snapshot.FetchedUnix), 0)) > time.Hour
-	if !stale || c.refreshing || time.Since(c.lastAttempt) < time.Minute {
+	stale := c.snapshot == nil || c.snapshot.Generation == "" || time.Since(time.Unix(int64(c.snapshot.FetchedUnix), 0)) > time.Hour
+	if c.denied || c.snapshot != nil && c.snapshot.Revoked || !stale || c.refreshing || time.Since(c.lastAttempt) < time.Minute {
 		c.mu.Unlock()
 		return
 	}
@@ -231,21 +188,22 @@ func (c *Client) CallWithInfo(ctx context.Context, dialect, selector string, bod
 		input[k] = v
 	}
 	input["model"] = selector
-	answer, err := c.request(ctx, c.URL+path, c.Key, dialect, input)
-	if err == nil {
-		return CallResult{Data: answer, Source: "gateway"}, nil
-	}
-	var op *net.OpError
-	var upstream *CallError
-	proxyOutage := errors.As(err, &upstream) && (upstream.Status == 502 || upstream.Status == 503 || upstream.Status == 504) && c.IsGatewayUnavailable != nil && c.IsGatewayUnavailable(err)
-	if !proxyOutage && (!errors.As(err, &op) || op.Op != "dial") {
+	local, err := c.probeGateway(ctx)
+	if err != nil {
 		return CallResult{}, err
 	}
-	c.mu.Lock()
-	snapshot := c.snapshot
-	c.mu.Unlock()
-	if snapshot == nil {
-		return CallResult{}, errors.New("gateway unavailable and no local snapshot is saved")
+	if !local {
+		answer, err := c.request(ctx, c.URL+path, c.Key, dialect, input)
+		if err == nil {
+			return CallResult{Data: answer, Source: "gateway"}, nil
+		}
+		if !dialFailure(ctx, err) {
+			return CallResult{}, c.gatewayFailure(err)
+		}
+	}
+	snapshot, err := c.offlineSnapshot()
+	if err != nil {
+		return CallResult{}, err
 	}
 	entry, ok := snapshot.Selectors[selector]
 	if !ok {
@@ -272,6 +230,7 @@ func (c *Client) CallWithInfo(ctx context.Context, dialect, selector string, bod
 	}
 	var last error
 	for _, id := range c.LocalTargets(selector, dialect) {
+		dispatched := false
 		last = nil
 		if !allowed[id] {
 			return CallResult{}, errors.New("local target is not permitted for this selector")
@@ -302,10 +261,15 @@ func (c *Client) CallWithInfo(ctx context.Context, dialect, selector string, bod
 			last = convErr
 		}
 		if last == nil {
+			if err := c.reserve(ctx, snapshot, id, false); err != nil {
+				return CallResult{}, err
+			}
+			dispatched = true
 			root := strings.TrimRight(target.BaseURL, "/")
 			if !strings.HasSuffix(root, "/v1") {
 				root += "/v1"
 			}
+			var answer map[string]any
 			answer, last = c.request(ctx, root+paths[target.Dialect][3:], target.APIKey, target.Dialect, outbound)
 			if last == nil {
 				if target.Dialect == dialect {
@@ -318,7 +282,7 @@ func (c *Client) CallWithInfo(ctx context.Context, dialect, selector string, bod
 				}
 			}
 		}
-		if c.ShouldTryNext == nil || !c.ShouldTryNext(last, id) {
+		if (dispatched && !canAdvance(ctx, last, dialect, body)) || c.ShouldTryNext == nil || !c.ShouldTryNext(last, id) {
 			return CallResult{}, last
 		}
 	}

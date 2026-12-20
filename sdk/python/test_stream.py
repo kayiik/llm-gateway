@@ -178,6 +178,7 @@ class HTTPStreamTests(unittest.TestCase):
         other, other_url = self.serve("chat")
         refused, refused_url = self.serve("messages")
         refused.down = True
+        refused.down_status = 401
         snapshot = {"version": 1, "selectors": {"coding": {"targets": ["refused/model", "local/model", "other/model"], "allow_adaptation": True,
             "ingress": ["/v1/chat/completions"]}}, "targets": {
                 "refused/model": {"model": "model", "dialect": "messages", "base_url": refused_url, "api_key": "fixture"},
@@ -194,6 +195,21 @@ class HTTPStreamTests(unittest.TestCase):
                 self.assertEqual(online.source, "gateway")
                 self.assertEqual(deltas(list(online), "chat"), "hello")
             gateway.down = True
+            gateway.down_status = 401
+            client.is_gateway_unavailable = lambda error: True
+            with self.assertRaises(CallError) as denied:
+                client.stream("chat", "coding", request)
+            self.assertEqual(denied.exception.status, 401)
+            self.assertEqual(refused.attempts, 0, "gateway authentication refusal cannot enter local mode")
+            gateway.down_status = 503
+            with self.assertRaises(CallError) as ambiguous:
+                client.stream("chat", "coding", request)
+            self.assertEqual(ambiguous.exception.status, 503)
+            self.assertEqual(refused.attempts, 0)
+            self.assertTrue(json.loads(client.cache_path.read_text())["revoked"])
+            client.refresh()
+            gateway.shutdown()
+            gateway.server_close()
             with client.stream("chat", "coding", {**request, "stream": True}) as offline:
                 self.assertEqual((offline.source, offline.target), ("direct", "local/model"))
                 self.assertEqual(refused.attempts, 1)
@@ -215,12 +231,7 @@ class HTTPStreamTests(unittest.TestCase):
             self.assertEqual(deltas(seen, "chat"), "hel")
             self.assertEqual(other.calls, 0, "opened stream cannot advance to another target")
             self.assertEqual(refused.attempts, 3)
-            gateway.down_status = 401
-            client.is_gateway_unavailable = lambda error: True
-            with self.assertRaises(CallError) as denied:
-                client.stream("chat", "coding", request)
-            self.assertEqual(denied.exception.status, 401)
-            self.assertEqual(refused.attempts, 3, "gateway authentication refusal cannot enter local mode")
+
 
     def test_stream_idle_timeout_is_reported(self):
         gateway, url = self.serve("chat", {"version": 1, "selectors": {}, "targets": {}})

@@ -93,6 +93,9 @@ func TestGatewayFirstThenLocalDialectCascade(t *testing.T) {
 		t.Fatalf("unsupported field reached upstream: %v, calls %d", err, goodCalls)
 	}
 	restarted.snapshot.Selectors["coding"] = Selector{Targets: []string{"good/native"}, Ingress: []string{"/v1/messages"}, AllowAdaptation: true}
+	if err := restarted.updateCache(func(*Snapshot) (*Snapshot, error) { return restarted.snapshot, nil }); err != nil {
+		t.Fatal(err)
+	}
 	_, err = restarted.Call(context.Background(), "chat", "coding", input)
 	if !errors.As(err, &unsupported) || goodCalls != 2 {
 		t.Fatalf("route ingress was bypassed: %v, calls %d", err, goodCalls)
@@ -101,6 +104,9 @@ func TestGatewayFirstThenLocalDialectCascade(t *testing.T) {
 	expired := restarted.snapshot.Targets["good/native"]
 	expired.ExpiresAt = 1
 	restarted.snapshot.Targets["good/native"] = expired
+	if err := restarted.updateCache(func(*Snapshot) (*Snapshot, error) { return restarted.snapshot, nil }); err != nil {
+		t.Fatal(err)
+	}
 	_, err = restarted.Call(context.Background(), "chat", "coding", input)
 	if !errors.As(err, &unsupported) || goodCalls != 2 {
 		t.Fatalf("expired credential reached upstream: %v, calls %d", err, goodCalls)
@@ -182,7 +188,7 @@ func TestPlainTextDialectMatrix(t *testing.T) {
 	}
 }
 
-func TestProxyOutageNeedsExplicitDecision(t *testing.T) {
+func TestHTTPStatusesNeverProveAnOutage(t *testing.T) {
 	directCalls := 0
 	direct := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		directCalls++
@@ -214,19 +220,35 @@ func TestProxyOutageNeedsExplicitDecision(t *testing.T) {
 		t.Fatalf("gateway 503 was replayed: %v, %d direct", err, directCalls)
 	}
 	client.IsGatewayUnavailable = func(err error) bool { var call *CallError; return errors.As(err, &call) && call.Status == 503 }
-	answer, err := client.Call(context.Background(), "chat", "coding", input)
-	if err != nil || answer["choices"].([]any)[0].(map[string]any)["message"].(map[string]any)["content"] != "local" {
-		t.Fatalf("explicit outage did not use local target: %+v %v", answer, err)
+	for _, status = range []int{502, 503, 504} {
+		_, err = client.Call(context.Background(), "chat", "coding", input)
+		if !errors.As(err, &call) || call.Status != status || directCalls != 0 {
+			t.Fatal("status was retried")
+		}
+		_, err = client.Stream(context.Background(), "chat", "coding", input)
+		if !errors.As(err, &call) || call.Status != status || directCalls != 0 {
+			t.Fatal("stream status was retried")
+		}
 	}
 	status = http.StatusUnauthorized
 	_, err = client.Call(context.Background(), "chat", "coding", input)
-	if !errors.As(err, &call) || call.Status != status || directCalls != 1 {
+	if !errors.As(err, &call) || call.Status != status || directCalls != 0 {
 		t.Fatalf("gateway 401 used local target: %v, %d direct", err, directCalls)
+	}
+	if _, e := client.offlineSnapshot(); e == nil {
+		t.Fatal("gateway authorization refusal left a usable offline snapshot")
+	}
+	if err := client.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	client.IsGatewayUnavailable = func(error) bool { return true }
 	_, err = client.Stream(context.Background(), "chat", "coding", input)
-	if !errors.As(err, &call) || call.Status != status || directCalls != 1 {
+	if !errors.As(err, &call) || call.Status != status || directCalls != 0 {
 		t.Fatalf("gateway 401 opened a direct stream: %v, %d direct", err, directCalls)
+	}
+	gateway.Close()
+	if _, err = client.Call(context.Background(), "chat", "coding", input); err == nil || directCalls != 0 {
+		t.Fatal("stream denial survived after outage")
 	}
 }
 

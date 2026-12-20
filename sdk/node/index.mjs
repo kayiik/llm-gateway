@@ -1,5 +1,4 @@
-import { readFile, mkdir, open, rename, unlink } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { readCache, replace, offlineSnapshot, reserve } from "./offline.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { nativeEvents, parseSSE, translatedEvents } from "./stream.mjs";
 
@@ -98,7 +97,7 @@ async function request(url, key, body, dialect = "chat") {
   if (body && dialect === "messages") Object.assign(headers, { "x-api-key": key, "anthropic-version": "2023-06-01" });
   else headers.Authorization = `Bearer ${key}`;
   if (body) headers["Content-Type"] = "application/json";
-  const response = await fetch(url, { method: body ? "POST" : "GET", headers, signal: AbortSignal.timeout(30_000), ...(body ? { body: JSON.stringify(body) } : {}) });
+  const response = await fetch(url, { redirect: "manual", method: body ? "POST" : "GET", headers, signal: AbortSignal.timeout(30_000), ...(body ? { body: JSON.stringify(body) } : {}) });
   if (!response.ok) { await response.body?.cancel(); throw new CallError(response.status); }
   let result;
   try { result = await response.json(); }
@@ -114,7 +113,7 @@ async function openStream(url, key, body, dialect, controller) {
   const timer = setTimeout(() => controller.abort(), 30_000);
   timer.unref?.();
   let response;
-  try { response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal }); }
+  try { response = await fetch(url, { redirect: "manual", method: "POST", headers, body: JSON.stringify(body), signal: controller.signal }); }
   finally { clearTimeout(timer); }
   if (!response.ok) { await response.body?.cancel(); throw new CallError(response.status); }
   if (!response.headers.get("Content-Type")?.toLowerCase().startsWith("text/event-stream") || !response.body) {
@@ -124,8 +123,22 @@ async function openStream(url, key, body, dialect, controller) {
   return response.body;
 }
 
+function dialFailure(error) {
+  return ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"].includes(error.cause?.code);
+}
+
+function canAdvance(error, dialect, body) {
+  if (dialFailure(error)) return true;
+  if (!(error instanceof CallError) || ![401, 403, 429].includes(error.status)) return false;
+  const shape = { ...body };
+  delete shape.stream;
+  try { turns(dialect, shape); return true; }
+  catch { return false; }
+}
+
 export class Client {
-  constructor({ url, key, cachePath, localTargets, shouldTryNext = () => false, isGatewayUnavailable = () => false, streamIdleTimeoutMs = 30_000 }) {
+  constructor({ url, key, cachePath, localTargets, shouldTryNext = () => false, isGatewayUnavailable = () => false, streamIdleTimeoutMs = 30_000,
+    probeGateway = false, maxOfflineAgeSeconds = 86400, maxDirectAttempts = 32, allowDirect, onDirectAttempt }) {
     if (!Number.isFinite(streamIdleTimeoutMs) || streamIdleTimeoutMs <= 0) throw new RangeError("streamIdleTimeoutMs must be positive");
     this.url = url.replace(/\/$/, "");
     this.key = key;
@@ -133,42 +146,60 @@ export class Client {
     this.cachePath = cachePath;
     this.localTargets = localTargets;
     this.shouldTryNext = shouldTryNext;
+    this.probeGateway = probeGateway;
     this.isGatewayUnavailable = isGatewayUnavailable;
+    this.maxOfflineAgeSeconds = maxOfflineAgeSeconds;
+    this.maxDirectAttempts = maxDirectAttempts;
+    this.allowDirect = allowDirect;
+    this.onDirectAttempt = onDirectAttempt;
     this.streamIdleTimeoutMs = streamIdleTimeoutMs;
     this.snapshot = null;
+    this.revocations = 0;
+    this.denied = false;
     this.refreshing = null;
     this.lastAttempt = 0;
   }
 
   async load() {
-    try { this.snapshot = JSON.parse(await readFile(this.cachePath, "utf8")); }
-    catch (error) { if (error.code !== "ENOENT") throw error; }
-    if (this.snapshot && this.snapshot.cache_owner !== this.cacheOwner) throw new Error("Saved snapshot belongs to a different gateway or key");
+    this.snapshot = await readCache(this);
     return this;
   }
 
   async refresh() {
-    const snapshot = await request(`${this.url}/v1/client-snapshot`, this.key);
-    if (snapshot.version !== 1 || typeof snapshot.selectors !== "object" || typeof snapshot.targets !== "object")
-      throw new Error("Unsupported client snapshot");
-    snapshot.fetched_unix = Date.now() / 1000;
-    snapshot.cache_owner = this.cacheOwner;
-    await mkdir(dirname(this.cachePath), { recursive: true });
-    const temp = join(dirname(this.cachePath), `.snapshot-${randomUUID()}`);
+    const epoch = this.revocations;
+    const before = await readCache(this);
     try {
-      const file = await open(temp, "wx", 0o600);
-      try { await file.writeFile(JSON.stringify(snapshot)); } finally { await file.close(); }
-      await rename(temp, this.cachePath);
-    } finally { await unlink(temp).catch((error) => { if (error.code !== "ENOENT") throw error; }); }
-    this.snapshot = snapshot;
-    return snapshot;
+      const incoming = await request(this.url + "/v1/client-snapshot", this.key);
+      return await replace(this, before, epoch, incoming);
+    } catch (error) {
+      if (error instanceof CallError && [401, 403].includes(error.status)) await replace(this, before, epoch);
+      throw error;
+    }
   }
 
   refreshIfStale() {
     const now = Date.now() / 1000;
-    if (this.refreshing || now - this.lastAttempt < 60 || (this.snapshot && now - this.snapshot.fetched_unix <= 3600)) return;
+    if (this.denied || this.snapshot?.revoked || this.refreshing || now - this.lastAttempt < 60 || (this.snapshot?.generation && now - this.snapshot.fetched_unix <= 3600)) return;
     this.lastAttempt = now;
     this.refreshing = this.refresh().catch(() => {}).finally(() => { this.refreshing = null; });
+  }
+
+  async useDirect() {
+    if (!this.probeGateway) return false;
+    let response;
+    try {
+      response = await fetch(this.url + "/health", {
+        method: "GET", redirect: "manual", credentials: "omit", signal: AbortSignal.timeout(5000),
+      });
+    } catch (error) {
+      if (dialFailure(error)) return true;
+      throw error;
+    }
+    await response.body?.cancel();
+    if (response.ok) return false;
+    const error = new CallError(response.status);
+    if ([502, 503, 504].includes(response.status) && this.isGatewayUnavailable(error) === true) return true;
+    throw error;
   }
 
   async call(dialect, selector, body) {
@@ -180,31 +211,36 @@ export class Client {
     if (body.stream) throw new UnsupportedRequest("Use stream() for streaming output");
     this.refreshIfStale();
     const input = { ...body, model: selector };
-    try { return { data: await request(this.url + paths[dialect], this.key, input, dialect), source: "gateway" }; }
-    catch (error) {
-      const code = error.cause?.code;
-      const proxyOutage = error instanceof CallError && [502, 503, 504].includes(error.status) && this.isGatewayUnavailable(error);
-      if (!proxyOutage && code !== "ECONNREFUSED" && code !== "ENOTFOUND" && code !== "EAI_AGAIN") throw error;
+    if (!await this.useDirect()) {
+        try { return { data: await request(this.url + paths[dialect], this.key, input, dialect), source: "gateway" }; }
+        catch (error) {
+          if (error instanceof CallError && [401, 403].includes(error.status)) await replace(this, null, this.revocations);
+          if (!dialFailure(error)) throw error;
+        }
     }
-    const entry = this.snapshot?.selectors?.[selector];
+    const snapshot = await offlineSnapshot(this);
+    const entry = snapshot.selectors?.[selector];
     if (!entry) throw new Error("Gateway unavailable and selector has no saved snapshot");
     if (entry.ingress?.length && !entry.ingress.includes(paths[dialect])) throw new UnsupportedRequest("This route does not permit the caller dialect");
     const allowed = new Set(entry.targets);
     let lastError;
     for (const id of this.localTargets(selector, dialect)) {
       if (!allowed.has(id)) throw new Error("Local target is not permitted for this selector");
-      const target = this.snapshot.targets[id];
+      const target = snapshot.targets[id];
+      let dispatched = false;
       try {
         if (target.expires_at && Date.now() / 1000 >= target.expires_at) throw new UnsupportedRequest("Local credential has expired");
         if (target.dialect !== dialect && !entry.allow_adaptation) throw new UnsupportedRequest("Conversion is not allowed for this selector");
         const outbound = target.dialect === dialect ? { ...input, model: target.model } : encode(target.dialect, target.model, ...turns(dialect, input));
         const root = target.base_url.replace(/\/$/, "");
         const url = root + (root.endsWith("/v1") ? paths[target.dialect].slice(3) : paths[target.dialect]);
+        await reserve(this, snapshot, id, false);
+        dispatched = true;
         const response = await request(url, target.api_key, outbound, target.dialect);
         return { data: target.dialect === dialect ? response : decode(dialect, selector, text(target.dialect, response), response), source: "direct", target: id };
       } catch (error) {
         lastError = error;
-        if (!this.shouldTryNext(error, id)) throw error;
+        if ((dispatched ? !canAdvance(error, dialect, body) : !(error instanceof UnsupportedRequest)) || !this.shouldTryNext(error, id)) throw error;
       }
     }
     throw lastError ?? new Error("No local targets were selected");
@@ -226,22 +262,25 @@ export class Client {
         } finally { controller.abort(); }
       })(),
       cancel: () => controller.abort() });
-    try {
-      const upstream = await openStream(this.url + paths[dialect], this.key, input, dialect, controller);
-      return wrap("gateway", null, nativeEvents(parseSSE(upstream, this.streamIdleTimeoutMs), dialect));
-    } catch (error) {
-      const code = error.cause?.code;
-      const proxyOutage = error instanceof CallError && [502, 503, 504].includes(error.status) && this.isGatewayUnavailable(error);
-      if (!proxyOutage && code !== "ECONNREFUSED" && code !== "ENOTFOUND" && code !== "EAI_AGAIN") throw error;
+    if (!await this.useDirect()) {
+        try {
+          const upstream = await openStream(this.url + paths[dialect], this.key, input, dialect, controller);
+          return wrap("gateway", null, nativeEvents(parseSSE(upstream, this.streamIdleTimeoutMs), dialect));
+        } catch (error) {
+          if (error instanceof CallError && [401, 403].includes(error.status)) await replace(this, null, this.revocations);
+          if (!dialFailure(error)) throw error;
+        }
     }
-    const entry = this.snapshot?.selectors?.[selector];
+    const snapshot = await offlineSnapshot(this);
+    const entry = snapshot.selectors?.[selector];
     if (!entry) throw new Error("Gateway unavailable and selector has no saved snapshot");
     if (entry.ingress?.length && !entry.ingress.includes(paths[dialect])) throw new UnsupportedRequest("This route does not permit the caller dialect");
     const allowed = new Set(entry.targets);
     let lastError;
     for (const id of this.localTargets(selector, dialect)) {
       if (!allowed.has(id)) throw new Error("Local target is not permitted for this selector");
-      const target = this.snapshot.targets[id];
+      const target = snapshot.targets[id];
+      let dispatched = false;
       controller = new AbortController();
       try {
         if (target.expires_at && Date.now() / 1000 >= target.expires_at) throw new UnsupportedRequest("Local credential has expired");
@@ -253,13 +292,15 @@ export class Client {
           : { ...encode(target.dialect, target.model, ...turns(dialect, { ...shape, model: selector })), stream: true };
         const root = target.base_url.replace(/\/$/, "");
         const url = root + (root.endsWith("/v1") ? paths[target.dialect].slice(3) : paths[target.dialect]);
+        await reserve(this, snapshot, id, true);
+        dispatched = true;
         const upstream = await openStream(url, target.api_key, outgoing, target.dialect, controller);
         const records = parseSSE(upstream, this.streamIdleTimeoutMs);
         return wrap("direct", id, target.dialect === dialect ? nativeEvents(records, dialect) : translatedEvents(records, target.dialect, dialect, selector));
       } catch (error) {
         controller.abort();
         lastError = error;
-        if (!this.shouldTryNext(error, id)) throw error;
+        if ((dispatched ? !canAdvance(error, dialect, body) : !(error instanceof UnsupportedRequest)) || !this.shouldTryNext(error, id)) throw error;
       }
     }
     throw lastError ?? new Error("No local targets were selected");
