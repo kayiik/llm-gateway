@@ -1,14 +1,39 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { SOURCES, extractSource } from './extractors.mjs';
 import { normalizeEntry, mergeEntries, carryState, unchecked } from './normalize.mjs';
-import { createSafeFetcher, probeEndpoint } from './network.mjs';
+import { createSafeFetcher, FetchError, probeEndpoint } from './network.mjs';
 import { collectLogos } from './logos.mjs';
 import { validatePayload } from './contract.mjs';
 import { API_EVIDENCE } from './catalog.mjs';
 import { sourceNotice } from './notices.mjs';
 
-export async function loadSnapshot(source, fetcher, { fixtures, offline = false } = {}) {
+// Retry only public, idempotent source reads. Preserve the exact commit on a
+// content retry. Never retry policy refusals, malformed data or unsafe URLs.
+async function sourceRead(fetcher, url, maxBytes, phase, wait) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let response;
+    try {
+      response = await fetcher(url, { maxBytes });
+    } catch (error) {
+      const transient = error instanceof FetchError && ['timeout', 'network_error', 'aborted'].includes(error.code);
+      if (attempt || !transient) throw error;
+      await wait(1500);
+      continue;
+    }
+    if (response.status === 200) return response;
+    if (!attempt && [502, 503, 504].includes(response.status) && !response.headers?.['retry-after']) {
+      await wait(1500);
+      continue;
+    }
+    const status = Number.isInteger(response.status) ? response.status : 'unknown';
+    const exhausted = [403, 429].includes(status) && response.headers?.['x-ratelimit-remaining'] === '0';
+    throw new Error('source_' + phase + '_http_' + status + (exhausted ? '_rate_limited' : ''));
+  }
+}
+
+export async function loadSnapshot(source, fetcher, { fixtures, offline = false, wait = sleep } = {}) {
   if (fixtures) {
     const manifest = JSON.parse(await readFile(join(fixtures, 'snapshots.json'), 'utf8'));
     const commit = manifest[source.repo]?.commit;
@@ -16,12 +41,10 @@ export async function loadSnapshot(source, fetcher, { fixtures, offline = false 
     return { commit, text: await readFile(join(fixtures, source.fixture), 'utf8') };
   }
   if (offline) throw new Error('offline_without_snapshot');
-  const response = await fetcher(`https://api.github.com/repos/${source.repo}/commits/HEAD`, { maxBytes: 1024 * 1024 });
-  if (response.status !== 200) throw new Error('source_commit_http');
+  const response = await sourceRead(fetcher, `https://api.github.com/repos/${source.repo}/commits/HEAD`, 1024 * 1024, 'commit', wait);
   const commit = JSON.parse(response.body.toString('utf8')).sha;
   if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('source_commit_schema');
-  const content = await fetcher(`https://raw.githubusercontent.com/${source.repo}/${commit}/${source.file}`, { maxBytes: 2 * 1024 * 1024 });
-  if (content.status !== 200) throw new Error('source_content_http');
+  const content = await sourceRead(fetcher, `https://raw.githubusercontent.com/${source.repo}/${commit}/${source.file}`, 2 * 1024 * 1024, 'content', wait);
   return { commit, text: content.body.toString('utf8') };
 }
 
@@ -51,7 +74,8 @@ export async function buildRoster({ previous, fixtures, offline = false, noProbe
         .map(entry => ({ ...structuredClone(entry), sources: entry.sources.filter(item => item.repo === source.repo) }));
       return { source: { repo: source.repo, commit: priorSource?.commit || '', status: 'stale', license: source.license },
         entries, diagnostic: { repo: source.repo, status: 'stale', retained: entries.length,
-          attempted_commit: snapshot?.commit || '', reason: /^schema_|^source_|^fixture_|^offline_/.test(error.message)
+          attempted_commit: snapshot?.commit || '', reason: error instanceof FetchError ? 'fetch_' + error.code
+            : /^(schema|source|fixture|offline)_[a-z0-9_]+$/.test(error.message)
             ? error.message : 'fetch_or_parse_failed' } };
     }
   }));
