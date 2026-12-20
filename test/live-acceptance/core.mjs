@@ -117,6 +117,11 @@ export function pairedCheckStatus(name, classification, gateway, direct) {
   if (/^(?:restart-)?chat:/.test(name) && classification === classifications.pass &&
       direct?.firstRelayComplete === true && isRouterRelay(gateway, direct) &&
       completedRelayChat(gateway) && completedRelayChat(direct)) {
+    // A complete replay can establish a valid relay. An unusable first
+    // reply still needs its own warning, just as for an exact model.
+    if (gateway.firstEvidence && gateway.firstRelayComplete !== true) {
+      return { status: "passed", required: false, replayWarning: true };
+    }
     return { status: "passed", required: false };
   }
   return { status: "warning", required: false };
