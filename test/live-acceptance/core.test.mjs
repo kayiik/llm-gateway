@@ -9,6 +9,8 @@ import {
   classifyClaudeLaneEnd,
   classifyObservation,
   classifyPairedObservation,
+  completedRelayChat,
+  pairedCheckStatus,
   evaluatePolicy,
   directProviderObservation,
   gatewayProviderTimeoutSeconds,
@@ -316,6 +318,50 @@ test("restart-api-evidence counts post-restart calls from the paired classificat
   assert.match(source, /if \(ok\) restartPasses\+\+;/);
   // And recordLiveCheck returns that verdict from the counting rule.
   assert.match(source, /return postRestartChatCounts\(result, finalModel\.model, classification\);/);
+});
+
+test("confirmed chat aliases report success while direct names and incomplete responses stay strict", () => {
+  const observation = (model) => ({
+    status: 200, requestedModel: "vendor/latest", upstreamModel: model, provider: "test",
+    hasText: true, validEnvelope: true,
+    json: { choices: [{ finish_reason: "stop", message: { content: "ok" } }] },
+  });
+  const gateway = { ...observation("vendor/v2"), validEnvelope: false };
+  const direct = { ...observation("vendor/v3"), firstRelayComplete: completedRelayChat(observation("vendor/v1")) };
+  const status = (name, g, d) => pairedCheckStatus(name, classifyPairedObservation(g, d), g, d);
+  const checks = ["chat:direct", "chat:one", "chat:two", "chat:three", "restart-chat:direct", "restart-chat:three"]
+    .map((name) => ({ name, ...status(name, gateway, direct) }));
+  for (const check of checks) assert.equal(check.status, "passed");
+  const policy = (extra, sweep = []) => evaluatePolicy({
+    schema, mode: "live", execution: { completed: true, commit: "a".repeat(40) },
+    checks: [...requiredChecks.live.map((name) => ({ name, required: true, status: "passed" })), ...extra],
+    model_sweep: [...["a", "b"].map((provider) => ({ provider, classification: classifications.pass })), ...sweep],
+  });
+  assert.equal(policy(checks).verdict, "pass");
+  assert.deepEqual(policy(checks).warnings, []);
+  assert.equal(policy(checks, [{ classification: classifications.rateLimited }]).verdict, "pass_with_warnings");
+
+  const mismatch = status("chat:wrong", gateway, { ...direct, upstreamModel: "test/VENDOR/LATEST" });
+  assert.deepEqual(mismatch, { status: "failed", required: true });
+  assert.equal(policy([{ name: "chat:wrong", ...mismatch }]).verdict, "fail");
+  const missing = status("chat:unproven", gateway, { status: 429, validEnvelope: false });
+  assert.deepEqual(missing, { status: "inconclusive", required: true });
+  assert.equal(policy([{ name: "chat:unproven", ...missing }]).verdict, "inconclusive");
+  assert.equal(status("chat:single", gateway, { ...direct, firstRelayComplete: false }).status, "warning");
+  assert.equal(status("messages:one", gateway, direct).status, "warning");
+  for (const json of [
+    {}, { choices: [{ finish_reason: "length", message: { content: "partial" } }] },
+    { choices: [{ finish_reason: "stop", message: { reasoning: "only reasoning" } }] },
+    { choices: [{ finish_reason: "stop", message: { content: "   " } }] },
+    { ...gateway.json, error: { code: 500 } },
+  ]) {
+    assert.equal(completedRelayChat({ ...direct, json }), false);
+    assert.equal(status("chat:partial", { ...gateway, json }, direct).status, "warning");
+    assert.equal(status("chat:partial", gateway, { ...direct, json }).status, "warning");
+  }
+  assert.equal(status("chat:no-id", { ...gateway, upstreamModel: null }, direct).status, "warning");
+  assert.equal(status("chat:no-id", gateway, { ...direct, upstreamModel: null }).status, "warning");
+  assert.equal(status("chat:no-text", { ...gateway, hasText: false }, direct).status, "failed");
 });
 
 test("a relay pass needs a second direct probe to agree", () => {

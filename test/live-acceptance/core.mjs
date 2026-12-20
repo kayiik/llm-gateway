@@ -100,6 +100,28 @@ export function classifyPairedObservation(gateway, direct) {
   return classifications.attributionInconclusive;
 }
 
+// Keep the final paired verdict separate from a literal selector mismatch.
+// Only a completed chat and two complete direct observations can clear the
+// optional mismatch warning. Never promote reasoning, truncation or no ID.
+export function completedRelayChat(observation) {
+  const choice = observation?.json?.choices?.[0];
+  return observation?.status === 200 && !observation.json?.error &&
+    typeof observation.upstreamModel === "string" && Boolean(observation.upstreamModel.trim()) &&
+    choice?.finish_reason === "stop" && typeof choice.message?.content === "string" &&
+    Boolean(choice.message.content.trim());
+}
+
+export function pairedCheckStatus(name, classification, gateway, direct) {
+  if (classification === classifications.productRegression) return { status: "failed", required: true };
+  if (classification === classifications.attributionInconclusive) return { status: "inconclusive", required: true };
+  if (/^(?:restart-)?chat:/.test(name) && classification === classifications.pass &&
+      direct?.firstRelayComplete === true && isRouterRelay(gateway, direct) &&
+      completedRelayChat(gateway) && completedRelayChat(direct)) {
+    return { status: "passed", required: false };
+  }
+  return { status: "warning", required: false };
+}
+
 // isRouterRelay reports whether a gateway answer that failed the exact
 // model-name check is nevertheless a faithful relay of a router/alias
 // model. Both sides must have answered 200 with usable text. The requested
