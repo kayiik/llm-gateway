@@ -671,6 +671,10 @@ func (rt *Runtime) CatalogSnapshot(providerID string) ([]ModelInfo, time.Time) {
 	}
 	var best core.CatalogRecord
 	for _, key := range rt.catalogs.keys(providerID) {
+		// A service key's selected model is not a provider-wide snapshot.
+		if serviceSelection(key) {
+			continue
+		}
 		if record := rt.catalogService.Cached(context.Background(), key).Record; record.Evidence.ObservedAt.After(best.Evidence.ObservedAt) {
 			best = record
 		}

@@ -223,6 +223,8 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /admin/api/providers/{id}/models", handleProviderModels)
 	mux.HandleFunc("GET /admin/api/providers/{id}/catalog", handleProviderCatalog)
 	mux.HandleFunc("POST /admin/api/providers/{id}/refresh", handleRefreshProvider)
+	mux.HandleFunc("POST /admin/api/providers/{id}/service-model", handleServiceModel)
+	mux.HandleFunc("DELETE /admin/api/providers/{id}/service-model", handleServiceModel)
 	mux.HandleFunc("POST /admin/api/providers/{id}/test", handleTestProvider)
 	mux.HandleFunc("POST /admin/api/providers/{id}/repair", handleRepairProvider)
 	mux.HandleFunc("POST /admin/api/providers/{id}/verify", handleVerifyProvider)
