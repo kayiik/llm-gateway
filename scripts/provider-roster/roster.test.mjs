@@ -80,6 +80,40 @@ test('four actual source structures parse synthetic snapshots and preserve prove
   validatePayload(JSON.parse(JSON.stringify(payload)));
 });
 
+test('joined sign-up tables preserve offer evidence, key destination and native-only status', () => {
+  const directory = [
+    ...['PERMANENT', 'RENEWABLE', 'TRIAL'].flatMap((kind, i) => [
+      '<!--TABLE:' + kind + ':START-->',
+      '| Provider · sign-up | ' + (i === 2 ? 'Free credit' : 'Free limits') + ' | Key models |',
+      '|:---|:---|:---|',
+      '| **[Vendor ' + i + '](https://signup.example/)**<br><sub>No card</sub> | Limited | Demo |',
+      '<!--TABLE:' + kind + ':END-->',
+    ]),
+    '<!--TABLE:QUICKREF:START-->',
+    '| Provider · sign-up · API key | OpenAI-compatible base URL |',
+    '|:---|:---|',
+    ...[2, 0, 1].map(i =>
+      '| **[Vendor ' + i + '](https://signup.example/)**<br><sub>No card · [🔑&nbsp;Get&nbsp;key](https://keys.example/)</sub> | ' +
+      (i === 2 ? '<sub>native API only — [setup guide](https://guide.example/)</sub>' : '`https://api.example/v1`') + ' |'),
+    '<!--TABLE:QUICKREF:END-->',
+  ].join('\n');
+  const read = text => extractSource(SOURCES[1].repo, text);
+  const [trial, free, recurring] = read(directory);
+  assert.deepEqual([trial.offer, free.offer, recurring.offer], ['trial', 'free_tier', 'recurring_credit']);
+  assert.equal(free.name, 'Vendor 0');
+  assert.equal(free.base_url, 'https://api.example/v1');
+  assert.equal(free.signup_url, 'https://keys.example/');
+  assert.equal(free.auth, 'unknown');
+  assert.ok(free.requirements.includes('Sign-up: No card'));
+  assert.equal(free.endpointEvidence, true);
+  assert.equal(trial.endpointEvidence, false);
+  assert.throws(() => read(directory.replace('Vendor 1', 'Vendor 0')), /schema_duplicate_provider/);
+  assert.throws(() => read(directory.replace('Vendor 1', 'Other')), /schema_unmatched_provider/);
+  assert.throws(() => read(directory.replace('Free credit', 'Paid credit')), /schema_table_header/);
+  assert.throws(() => read(directory.replace('https://keys.example/', 'not-a-link')), /schema_key_link/);
+  assert.throws(() => read(directory.replace('https://api.example/v1', 'not-a-url')), /schema_base_url/);
+});
+
 test('unknown auth never means no key; no card and key links do not prove anonymous access', () => {
   assert.equal(classifyAuth('No credit card, registration optional'), 'unknown');
   assert.equal(classifyAuth('No API key required'), 'none');
