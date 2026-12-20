@@ -1,12 +1,18 @@
 {
   "name": "@kayiik/llmgw-client",
-  "version": "0.1.0-preview.1",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Gateway-first JSON and text streaming with key-scoped offline fallback",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kayiik/llm-gateway.git",
+    "directory": "sdk/node"
+  },
+  "publishConfig": { "access": "public" },
   "type": "module",
   "license": "Apache-2.0",
   "exports": { ".": { "types": "./index.d.mts", "import": "./index.mjs" } },
   "types": "./index.d.mts",
-  "files": ["index.mjs", "offline.mjs", "stream.mjs", "index.d.mts", "README.md"],
+  "files": ["index.mjs", "offline.mjs", "stream.mjs", "index.d.mts", "README.md", "LICENSE", "NOTICE"],
   "scripts": { "test": "node --test" },
   "engines": { "node": ">=20" }
 }
